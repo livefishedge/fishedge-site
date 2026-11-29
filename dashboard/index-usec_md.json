@@ -1,6 +1,6 @@
 {
   "region": "usec_md",
-  "last_updated": "2026-11-28T23:43:57.840300Z",
+  "last_updated": "2026-11-29T00:41:51.472312Z",
   "vars": [
     "chl",
     "sst",
@@ -2646,16 +2646,6 @@
     "uv": [
       {
         "var": "uv",
-        "id": "uv_usec_md_2026302_20261029_cmems-duacs",
-        "label": "2026-10-29",
-        "time_iso": "2026-10-29T00:00:00Z",
-        "json_path": "data/usec_md/uv/uv_usec_md_2026302_20261029_cmems-duacs.json",
-        "grid_file": "uv_12500_grid.json",
-        "product_level": null,
-        "stitched": false
-      },
-      {
-        "var": "uv",
         "id": "uv_usec_md_2026304_20261031_cmems-duacs",
         "label": "2026-10-31",
         "time_iso": "2026-10-31T00:00:00Z",
@@ -2926,16 +2916,6 @@
       }
     ],
     "sla": [
-      {
-        "var": "sla",
-        "id": "uv_usec_md_2026302_20261029_cmems-duacs",
-        "label": "2026-10-29",
-        "time_iso": "2026-10-29T00:00:00Z",
-        "json_path": "data/usec_md/sla/uv_usec_md_2026302_20261029_cmems-duacs.json",
-        "grid_file": "uv_12500_grid.json",
-        "product_level": null,
-        "stitched": false
-      },
       {
         "var": "sla",
         "id": "uv_usec_md_2026304_20261031_cmems-duacs",
