@@ -10089,7 +10089,7 @@
     "dev/usec_md/chl/sgli/images/json/usec_md_20261204_2026338.1559_chl_SGLI.json": {
       "sig": [
         10186858,
-        1796574931322730644
+        1796580203610522612
       ]
     },
     "dev/usec_md/sst/images/json/sst_usec_md_2026339_20261205_23_g19.json": {
@@ -10137,7 +10137,7 @@
     "dev/usec_south/chl/sgli/images/json/usec_south_20261204_2026338.1559_chl_SGLI.json": {
       "sig": [
         8831130,
-        1796575159958923141
+        1796580432083623255
       ]
     },
     "dev/usec_south/sst/images/json/sst_usec_south_2026339_20261205_23_g19.json": {
@@ -10192,6 +10192,42 @@
       "sig": [
         38961,
         1796574946307139517
+      ]
+    },
+    "dev/usec_md/chl/images/composites/json/usec_md_20261206_2026340.1452_chl_S3A.json": {
+      "sig": [
+        5451981,
+        1796580141331532527
+      ]
+    },
+    "dev/usec_md/sst/images/json/sst_usec_md_2026340_20261206_16_g19.json": {
+      "sig": [
+        430888,
+        1796580091077157357
+      ]
+    },
+    "dev/usec_md/sst_front/images/json/sstfront_usec_md_2026340_20261206_16_g19.json": {
+      "sig": [
+        5570,
+        1796580093938133425
+      ]
+    },
+    "dev/usec_south/chl/images/composites/json/usec_south_20261206_2026340.1452_chl_S3A.json": {
+      "sig": [
+        12028615,
+        1796580269826076753
+      ]
+    },
+    "dev/usec_south/sst/images/json/sst_usec_south_2026340_20261206_16_g19.json": {
+      "sig": [
+        1095806,
+        1796580215460219124
+      ]
+    },
+    "dev/usec_south/sst_front/images/json/sstfront_usec_south_2026340_20261206_16_g19.json": {
+      "sig": [
+        42428,
+        1796580221336021549
       ]
     }
   }
