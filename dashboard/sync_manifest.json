@@ -10073,6 +10073,102 @@
         100203,
         1796359912518557161
       ]
+    },
+    "dev/usec_md/chl/images/composites/json/usec_md_20261205_2026339.1458_chl_S3A-S3B.json": {
+      "sig": [
+        4286103,
+        1796524542208622484
+      ]
+    },
+    "dev/usec_md/chl/images/composites/json/usec_md_20261205_2026339.1737_chl_PACE-OCI.json": {
+      "sig": [
+        4013251,
+        1796524574219853351
+      ]
+    },
+    "dev/usec_md/chl/sgli/images/json/usec_md_20261204_2026338.1559_chl_SGLI.json": {
+      "sig": [
+        10186858,
+        1796524629131683833
+      ]
+    },
+    "dev/usec_md/sst/images/json/sst_usec_md_2026339_20261205_23_g19.json": {
+      "sig": [
+        595275,
+        1796524406031118752
+      ]
+    },
+    "dev/usec_md/sst/images/json/sst_usec_md_2026340_20261206_00_g19.json": {
+      "sig": [
+        624768,
+        1796524408236294650
+      ]
+    },
+    "dev/usec_md/uv/images/json/uv_usec_md_2026340_20261206_cmems-duacs.json": {
+      "sig": [
+        68187,
+        1796524438408953551
+      ]
+    },
+    "dev/usec_md/sst_front/images/json/sstfront_usec_md_2026339_20261205_23_g19.json": {
+      "sig": [
+        12699,
+        1796524413503218443
+      ]
+    },
+    "dev/usec_md/sst_front/images/json/sstfront_usec_md_2026340_20261206_00_g19.json": {
+      "sig": [
+        15586,
+        1796524414173183592
+      ]
+    },
+    "dev/usec_south/chl/images/composites/json/usec_south_20261205_2026339.1458_chl_S3A-S3B.json": {
+      "sig": [
+        6656368,
+        1796524712405618637
+      ]
+    },
+    "dev/usec_south/chl/images/composites/json/usec_south_20261205_2026339.1720_chl_PACE-OCI.json": {
+      "sig": [
+        5651468,
+        1796524727473951277
+      ]
+    },
+    "dev/usec_south/chl/sgli/images/json/usec_south_20261204_2026338.1559_chl_SGLI.json": {
+      "sig": [
+        8831130,
+        1796524812415436689
+      ]
+    },
+    "dev/usec_south/sst/images/json/sst_usec_south_2026339_20261205_23_g19.json": {
+      "sig": [
+        975988,
+        1796524655037822642
+      ]
+    },
+    "dev/usec_south/sst/images/json/sst_usec_south_2026340_20261206_00_g19.json": {
+      "sig": [
+        1028543,
+        1796524657007649935
+      ]
+    },
+    "dev/usec_south/uv/images/json/uv_usec_south_2026340_20261206_cmems-duacs.json": {
+      "sig": [
+        100087,
+        1796524689255652410
+      ]
+    },
+    "dev/usec_south/sst_front/images/json/sstfront_usec_south_2026339_20261205_23_g19.json": {
+      "sig": [
+        21352,
+        1796524663719876726
+      ]
+    },
+    "dev/usec_south/sst_front/images/json/sstfront_usec_south_2026340_20261206_00_g19.json": {
+      "sig": [
+        25171,
+        1796524664926311567
+      ]
     }
   }
 }
