@@ -1,3 +1,3 @@
-Generated dashboard artifacts only. Source output: private handover reference/20261206/final_maps.
-The maps are a fixed validation snapshot, explicitly labeled as such in dashboard/chl-realtime.html.
-Do not put pipeline source, model weights, credentials, or raw input scans in the public Pages repository.
+Generated dashboard artifacts only. Source: local macOS CPU inference from anonymous scans at 2026-12-06 16:01 and 16:06 UTC, both regions.
+These are two-scan backfill validation maps, not a full-day replay or live-updating product. The running estimate includes only those processed scans.
+Processing source, model weights, credentials and raw scans remain outside this public Pages repository.
