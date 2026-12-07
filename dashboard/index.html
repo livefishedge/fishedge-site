@@ -1475,13 +1475,13 @@
         <div id="combined-chl-chips" class="day-chips-row" role="group" aria-label="Per-frame selection"></div>
       </div>
       <div id="combined-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;"></div>
-      <label class="combined-toggle" title="Live Chlorophyll live product using the dashboard's standard CHL grid renderer">
+      <label class="combined-toggle" title="Live CHL live product using the dashboard's standard CHL grid renderer">
         <input type="checkbox" id="chk-combined-live-chl">
         <span class="box"></span>
         <span class="combined-dot dot-chl-live"></span>
-        <span>Live Chlorophyll</span>
+        <span>Live CHL</span>
       </label>
-      <div id="combined-live-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;">Off · select to load the latest local Live Chlorophyll map.</div>
+      <div id="combined-live-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;">Off · select to load the latest local Live CHL map.</div>
       <div class="combined-product-row">
         <label class="combined-toggle">
           <input type="checkbox" id="chk-combined-sst">
@@ -1677,7 +1677,7 @@ const CTO_THERMAL_BUILD = "2026-06-16T11-33Z-v10-zoomfix-v2"; // bumps on each p
 // a thorough check. Eg, the CHL layer shows inconsistent data from
 // the dropdown label; the currents layer shows stable data or time
 // stamp." Bumps on every push that touches combined mode.
-const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18-Live Chlorophyll-live-chl-grid-overlay";
+const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18-Live CHL-live-chl-grid-overlay";
 // v4.2: CHL chip multi-select (captain's dashboard). Refactored the
 // composite renderer so chip selection and the hours-window dropdown
 // share one code path; added a UV hours select + rebuild-on-reload so
@@ -3471,7 +3471,7 @@ if (chkChl) chkChl.addEventListener("change", async e => {
   }
 });
 
-// Live Live Chlorophyll CHL is a separate, lazy-loaded raster layer. Its generated
+// Live Live CHL CHL is a separate, lazy-loaded raster layer. Its generated
 // payload uses the existing CHL frame schema (linear mg/m3 + bbox + explicit
 // row/column orientation), and this deliberately reuses makeMobileRasterCanvas
 // so its palette, log range, transparency, and orientation match legacy CHL.
@@ -3495,7 +3495,7 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (liveChlStatus && window._combinedLiveChlMeta) liveChlStatus.textContent = window._combinedLiveChlMeta;
     return;
   }
-  if (liveChlStatus) liveChlStatus.textContent = forceRefresh ? "Checking for a newer Live Chlorophyll scan…" : "Loading latest Live Chlorophyll CHL grid…";
+  if (liveChlStatus) liveChlStatus.textContent = forceRefresh ? "Checking for a newer Live CHL scan…" : "Loading latest Live CHL CHL grid…";
   try {
     const prefix = REGION_ID === "usec_md" ? "midatlantic" : "south";
     const base = "/dashboard/data/chl-realtime/current/";
@@ -3508,7 +3508,7 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (window._combinedLiveChlLayer && window._combinedLiveChlData?.time_iso === metaTime && window._combinedLiveChlData?.product_mode === mode) {
       const age = Math.max(0, Math.floor((Date.now() - Date.parse(metaTime)) / 60000));
       const incomplete = meta.history_complete === false ? " · history gaps flagged" : "";
-      const status = `Live Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.running_scan_count} scans${incomplete}`;
+      const status = `Live CHL ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.running_scan_count} scans${incomplete}`;
       window._combinedLiveChlMeta = status;
       if (liveChlStatus) liveChlStatus.textContent = status;
       return;
@@ -6836,7 +6836,7 @@ async function renderCombinedMode() {
   const liveChlReadout = (lon, lat) => {
     if (!window._combinedLiveChlLayer?.getVisible()) return null;
     const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-    return sample?.value !== undefined ? `Live Chlorophyll ${formatChlValue(sample.value)}` : null;
+    return sample?.value !== undefined ? `Live CHL ${formatChlValue(sample.value)}` : null;
   };
   map.on("pointermove", (ev) => {
     if (!ev.coordinate) {
@@ -11855,7 +11855,7 @@ function installCaptainToolHandler(map) {
     const liveSample = window._combinedLiveChlLayer?.getVisible()
       ? sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat)
       : null;
-    if (liveSample?.value !== undefined) parts.push(`Live Chlorophyll ${formatChlValue(liveSample.value)}`);
+    if (liveSample?.value !== undefined) parts.push(`Live CHL ${formatChlValue(liveSample.value)}`);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon, lat);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     capSetReadout(parts.join("  "));
