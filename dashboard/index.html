@@ -1455,6 +1455,7 @@
       <select id="combined-product-select" data-product="combined">
         <option value="combined">Captain's Dashboard</option>
         <option value="chl">Chlorophyll</option>
+        <option value="chl_realtime">Real-time GOES CHL</option>
         <option value="sst">Temperature</option>
           <option value="thermal_fronts">Thermal Fronts</option>
           <option value="uv">Currents/Sea Level</option>
@@ -1601,6 +1602,7 @@
         <select id="hamburger-product-select" data-product="combined">
           <option value="combined">Captain's Dashboard</option>
           <option value="chl">Chlorophyll</option>
+        <option value="chl_realtime">Real-time GOES CHL</option>
           <option value="sst">Temperature</option>
         <option value="thermal_fronts">Thermal Fronts</option>
         <option value="uv">Currents/Sea Level</option>
@@ -1669,7 +1671,7 @@ const CTO_THERMAL_BUILD = "2026-06-16T11-33Z-v10-zoomfix-v2"; // bumps on each p
 // a thorough check. Eg, the CHL layer shows inconsistent data from
 // the dropdown label; the currents layer shows stable data or time
 // stamp." Bumps on every push that touches combined mode.
-const CTO_COMBINED_BUILD = "dashboard-v2-2026-08-17T23:49-stale-frame-fallback";
+const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-06T22-goes19-live-chl-preview";
 // v4.2: CHL chip multi-select (captain's dashboard). Refactored the
 // composite renderer so chip selection and the hours-window dropdown
 // share one code path; added a UV hours select + rebuild-on-reload so
@@ -3223,6 +3225,7 @@ if (hamburgerRegionSelect) {
 if (hamburgerProductSelect) {
   hamburgerProductSelect.value = currentVar;
   hamburgerProductSelect.addEventListener("change", () => {
+    if (hamburgerProductSelect.value === "chl_realtime") { location.href = "/dashboard/chl-realtime.html"; return; }
     if (hamburgerProductSelect.value === "combined") {
       document.body.classList.add("combined-mode");
       hamburgerPanel?.classList.remove("open");
@@ -3362,6 +3365,7 @@ if (combinedProductSelect) {
   combinedProductSelect.value = currentVar;
   combinedProductSelect.addEventListener("change", async () => {
     const nextVar = combinedProductSelect.value;
+    if (nextVar === "chl_realtime") { location.href = "/dashboard/chl-realtime.html"; return; }
     setPlaying(false);
     combinedControls?.classList.remove("open");
     if (combinedOverlay) combinedOverlay.style.display = "none";
