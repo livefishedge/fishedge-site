@@ -1482,10 +1482,6 @@
         <span class="combined-dot dot-chl-live"></span>
 <span>Live Chlorophyll ()</span>
       </label>
-      <select id="combined-live-chl-mode" aria-label="Live CHL accumulation window" style="margin:4px 0 4px 28px;font-size:12px;">
-        <option value="last-hour">Latest hour</option>
-        <option value="running">Running since first usable scan today</option>
-      </select>
 <div id="combined-live-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;">Off · select to load the latest local map.</div>
       <div class="combined-product-row">
         <label class="combined-toggle">
@@ -1683,7 +1679,7 @@ const CTO_THERMAL_BUILD = "2026-06-16T11-33Z-v10-zoomfix-v2"; // bumps on each p
 // a thorough check. Eg, the CHL layer shows inconsistent data from
 // the dropdown label; the currents layer shows stable data or time
 // stamp." Bumps on every push that touches combined mode.
-const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T17--live-chl-overlay";
+const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18--live-chl-hourly-only";
 // v4.2: CHL chip multi-select (captain's dashboard). Refactored the
 // composite renderer so chip selection and the hours-window dropdown
 // share one code path; added a UV hours select + rebuild-on-reload so
@@ -3485,7 +3481,6 @@ if (chkChl) chkChl.addEventListener("change", async e => {
 // so its palette, log range, transparency, and orientation match legacy CHL.
 const chkLiveChl = document.getElementById("chk-combined-live-chl");
 const liveChlStatus = document.getElementById("combined-live-chl-scan-time");
-const liveChlModeSelect = document.getElementById("combined-live-chl-mode");
 async function setLiveChlVisibility(visible, forceRefresh = false) {
   const map = window._combinedMap;
   if (!visible) {
@@ -3498,7 +3493,7 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (chkLiveChl) chkLiveChl.checked = false;
     return;
   }
-  const mode = liveChlModeSelect?.value === "running" ? "running" : "last-hour";
+  const mode = "last-hour";
   if (window._combinedLiveChlLayer && !forceRefresh && window._combinedLiveChlData?.product_mode === mode) {
     window._combinedLiveChlLayer.setVisible(true);
     if (liveChlStatus && window._combinedLiveChlMeta) liveChlStatus.textContent = window._combinedLiveChlMeta;
@@ -3543,13 +3538,9 @@ const status = ` ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old
     window._combinedLiveChlGrid = grid;
     window._combinedLiveChlScanTime = Date.parse(data.time_iso);
     const age = Math.max(0, Math.floor((Date.now() - Date.parse(data.time_iso)) / 60000));
-    const isRunning = mode === "running";
-    const incomplete = isRunning && meta.history_complete === false ? " · history gaps flagged" : "";
-    const scans = isRunning ? meta.running_scan_count : meta.last_hour_scan_count;
-    const label = isRunning ? "running today" : "last hour";
-    const start = isRunning ? ` · since ${meta.running_start_utc} UTC` : "";
+    const scans = meta.last_hour_scan_count;
     const freshness = age > 20 ? "DELAYED" : "fresh";
-const status = ` ${label} · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old (${freshness}) · ${scans} scans${start}${incomplete}`;
+const status = ` last hour · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old (${freshness}) · ${scans} scans`;
     window._combinedLiveChlMeta = status;
     if (liveChlStatus) liveChlStatus.textContent = status;
   } catch (err) {
@@ -3559,7 +3550,6 @@ const status = ` ${label} · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${
   }
 }
 if (chkLiveChl) chkLiveChl.addEventListener("change", e => setLiveChlVisibility(e.target.checked));
-if (liveChlModeSelect) liveChlModeSelect.addEventListener("change", () => { if (chkLiveChl?.checked) setLiveChlVisibility(true, true); });
 setInterval(() => { if (chkLiveChl?.checked) setLiveChlVisibility(true, true); }, 5 * 60 * 1000);
 // Wire UV hours select (CHL presets and dropdown are removed in v4.4).
 combinedUvWireHoursSelect();
