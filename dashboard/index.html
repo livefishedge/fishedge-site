@@ -956,6 +956,7 @@
     .combined-toggle label{ font-size:13px; font-weight:700; white-space:nowrap; color:var(--fg); }
     .combined-dot{ width:10px; height:10px; border-radius:50%; flex-shrink:0; }
     .dot-chl{ background:#1d8aff; }
+    .dot-chl-live{ background:#2ecc40; }
     .dot-uv{ background:#00c8ff; }
     .dot-bathy{ background:#b25cff; }
     .dot-front{ background:#ff4040; }
@@ -1474,6 +1475,12 @@
         <div id="combined-chl-chips" class="day-chips-row" role="group" aria-label="Per-frame selection"></div>
       </div>
       <div id="combined-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;"></div>
+      <label class="combined-toggle" title="Live Chlorophyll live product using the dashboard's standard CHL grid renderer">
+        <input type="checkbox" id="chk-combined-live-chl">
+        <span class="box"></span>
+        <span class="combined-dot dot-chl-live"></span>
+        <span>Live Chlorophyll</span>
+      </label>
       <div class="combined-product-row">
         <label class="combined-toggle">
           <input type="checkbox" id="chk-combined-sst">
@@ -1669,7 +1676,7 @@ const CTO_THERMAL_BUILD = "2026-06-16T11-33Z-v10-zoomfix-v2"; // bumps on each p
 // a thorough check. Eg, the CHL layer shows inconsistent data from
 // the dropdown label; the currents layer shows stable data or time
 // stamp." Bumps on every push that touches combined mode.
-const CTO_COMBINED_BUILD = "dashboard-v2-2026-08-17T23:49-stale-frame-fallback";
+const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18-Live Chlorophyll-live-chl-grid-overlay";
 // v4.2: CHL chip multi-select (captain's dashboard). Refactored the
 // composite renderer so chip selection and the hours-window dropdown
 // share one code path; added a UV hours select + rebuild-on-reload so
@@ -3462,6 +3469,83 @@ if (chkChl) chkChl.addEventListener("change", async e => {
     await combinedChlRenderSelected();
   }
 });
+
+// Live Live Chlorophyll is a separate, lazy-loaded raster layer. Its generated
+// payload uses the existing CHL frame schema (linear mg/m3 + bbox + explicit
+// row/column orientation), and this deliberately reuses makeMobileRasterCanvas
+// so its palette, log range, transparency, and orientation match legacy CHL.
+const chkLiveChl = document.getElementById("chk-combined-live-chl");
+const liveChlStatus = document.getElementById("combined-live-chl-scan-time");
+async function setLiveChlVisibility(visible, forceRefresh = false) {
+  const map = window._combinedMap;
+  if (!visible) {
+    window._combinedLiveChlLayer?.setVisible(false);
+    if (liveChlStatus) liveChlStatus.textContent = "Off";
+    return;
+  }
+  if (!map || !window.ol) {
+    if (liveChlStatus) liveChlStatus.textContent = "Map is not ready yet.";
+    if (chkLiveChl) chkLiveChl.checked = false;
+    return;
+  }
+  const mode = "last-hour";
+  if (window._combinedLiveChlLayer && !forceRefresh && window._combinedLiveChlData?.product_mode === mode) {
+    window._combinedLiveChlLayer.setVisible(true);
+    if (liveChlStatus && window._combinedLiveChlMeta) liveChlStatus.textContent = window._combinedLiveChlMeta;
+    return;
+  }
+  if (liveChlStatus) liveChlStatus.textContent = forceRefresh ? "Checking for a newer Live Chlorophyll scan…" : "Loading latest Live Chlorophyll grid…";
+  try {
+    const prefix = REGION_ID === "usec_md" ? "midatlantic" : "south";
+    const base = "/dashboard/data/chl-realtime/current/";
+    const stamp = Date.now();
+    const metaResponse = await fetch(`${base}${prefix}-latest.json?v=${stamp}`, {cache:"no-store"});
+    if (!metaResponse.ok) throw new Error(`metadata HTTP ${metaResponse.status}`);
+    const meta = await metaResponse.json();
+    if (!meta.available) throw new Error(meta.note || "No live CHL map is available yet.");
+    const metaTime = meta.scan_utc.replace(" ", "T") + ":00Z";
+    if (window._combinedLiveChlLayer && window._combinedLiveChlData?.time_iso === metaTime && window._combinedLiveChlData?.product_mode === mode) {
+      const age = Math.max(0, Math.floor((Date.now() - Date.parse(metaTime)) / 60000));
+      const incomplete = meta.history_complete === false ? " · history gaps flagged" : "";
+      const status = `Live Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.running_scan_count} scans${incomplete}`;
+      window._combinedLiveChlMeta = status;
+      if (liveChlStatus) liveChlStatus.textContent = status;
+      return;
+    }
+    const gridResponse = await fetch(`${base}${prefix}-${mode}-grid.json?v=${stamp}`, {cache:"no-store"});
+    if (!gridResponse.ok) throw new Error(`grid HTTP ${gridResponse.status}`);
+    const data = await gridResponse.json();
+    if (data.variable !== "chl" || data.product_mode !== mode || data.orientation_status !== "authoritative" ||
+        !Array.isArray(data.bbox) || !Array.isArray(data.z) ||
+        data.ny !== data.z.length || data.nx !== data.z[0]?.length ||
+        data.time_iso !== meta.scan_utc.replace(" ", "T") + ":00Z") {
+      throw new Error("Live Chlorophyll grid contract check failed.");
+    }
+    const grid = await loadGridForVar("chl", data);
+    const canvas = makeMobileRasterCanvas("chl", grid, data);
+    if (!chkLiveChl?.checked) return; // user may turn it off while the lazy grid is loading
+    const source = canvasToOlSource(canvas, frameExtentFromGrid(grid));
+    let layer = window._combinedLiveChlLayer;
+    if (layer) { layer.setSource(source); layer.setVisible(true); }
+    else { layer = new ol.layer.Image({source, zIndex:11, opacity:1, visible:true}); map.addLayer(layer); }
+    window._combinedLiveChlLayer = layer;
+    window._combinedLiveChlData = data;
+    window._combinedLiveChlGrid = grid;
+    window._combinedLiveChlScanTime = Date.parse(data.time_iso);
+    const age = Math.max(0, Math.floor((Date.now() - Date.parse(data.time_iso)) / 60000));
+    const scans = meta.last_hour_scan_count;
+    const freshness = age > 20 ? "DELAYED" : "fresh";
+    const status = `Last hour · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old (${freshness}) · ${scans} scans`;
+    window._combinedLiveChlMeta = status;
+    if (liveChlStatus) liveChlStatus.textContent = status;
+  } catch (err) {
+    console.error("[combined live CHL] failed", err);
+    if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll unavailable: ${err.message}`;
+    if (chkLiveChl) chkLiveChl.checked = false;
+  }
+}
+if (chkLiveChl) chkLiveChl.addEventListener("change", e => setLiveChlVisibility(e.target.checked));
+setInterval(() => { if (chkLiveChl?.checked) setLiveChlVisibility(true, true); }, 5 * 60 * 1000);
 // Wire UV hours select (CHL presets and dropdown are removed in v4.4).
 combinedUvWireHoursSelect();
 
@@ -6748,6 +6832,11 @@ async function renderCombinedMode() {
   // here and reuse; keep the 3857 coordinate for the cursor feature.
   const readoutEl = document.getElementById("combined-readout");
   const hoverTip = document.getElementById("combined-hover-tip");
+  const liveChlReadout = (lon, lat) => {
+    if (!window._combinedLiveChlLayer?.getVisible()) return null;
+    const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
+    return sample?.value !== undefined ? `Live Chlorophyll ${formatChlValue(sample.value)}` : null;
+  };
   map.on("pointermove", (ev) => {
     if (!ev.coordinate) {
       if (readoutEl) readoutEl.textContent = "—, —";
@@ -6760,7 +6849,9 @@ async function renderCombinedMode() {
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
     const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon4326, lat4326);
-    if (chlSample?.value !== undefined) parts.push(formatChlValue(chlSample.value));
+    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
+    const liveChl = liveChlReadout(lon4326, lat4326);
+    if (liveChl) parts.push(liveChl);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     // If the cursor is within 14px of a thermal-front hit point, also show
@@ -6803,7 +6894,9 @@ async function renderCombinedMode() {
     const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon4326, lat4326);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
-    if (chlSample?.value !== undefined) parts.push(formatChlValue(chlSample.value));
+    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
+    const liveChl = liveChlReadout(lon4326, lat4326);
+    if (liveChl) parts.push(liveChl);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     // Mirror pointermove: include front info on click so the persistent
     // readout doesn't fall back to lat/lon+CHL+SST only and hide the
@@ -11757,7 +11850,11 @@ function installCaptainToolHandler(map) {
     // 4. CHL + SST raster sample as fallback
     const parts = [base];
     const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
-    if (chlSample?.value !== undefined) parts.push(formatChlValue(chlSample.value));
+    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
+    const liveSample = window._combinedLiveChlLayer?.getVisible()
+      ? sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat)
+      : null;
+    if (liveSample?.value !== undefined) parts.push(`Live Chlorophyll ${formatChlValue(liveSample.value)}`);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon, lat);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     capSetReadout(parts.join("  "));
