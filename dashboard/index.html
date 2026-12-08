@@ -6837,7 +6837,7 @@ async function renderCombinedMode() {
     // may coexist, but two values at one cursor are ambiguous.
     if (window._combinedLiveChlLayer?.getVisible()) {
       const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-      return sample?.value !== undefined ? `Live Chlorophyll ${formatChlValue(sample.value)}` : null;
+      return sample?.value !== undefined ? `CHL (Live) ${formatChlValue(sample.value)}` : null;
     }
     if (window._combinedChlLayer?.getVisible()) {
       const sample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
@@ -11855,7 +11855,7 @@ function installCaptainToolHandler(map) {
     const parts = [base];
     if (window._combinedLiveChlLayer?.getVisible()) {
       const liveSample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-      if (liveSample?.value !== undefined) parts.push(`Live Chlorophyll ${formatChlValue(liveSample.value)}`);
+      if (liveSample?.value !== undefined) parts.push(`CHL (Live) ${formatChlValue(liveSample.value)}`);
     } else if (window._combinedChlLayer?.getVisible()) {
       const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
       if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
