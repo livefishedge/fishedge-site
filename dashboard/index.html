@@ -3486,6 +3486,8 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
   if (!map || !window.ol) {
     if (liveChlStatus) liveChlStatus.textContent = "Map is not ready yet.";
     if (chkLiveChl) chkLiveChl.checked = false;
+    // Never leave an unchecked product painting pixels.
+    window._combinedLiveChlLayer?.setVisible(false);
     return;
   }
   const mode = "last-hour";
@@ -3540,8 +3542,18 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (liveChlStatus) liveChlStatus.textContent = status;
   } catch (err) {
     console.error("[combined live CHL] failed", err);
-    if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll unavailable: ${err.message}`;
-    if (chkLiveChl) chkLiveChl.checked = false;
+    // Keep the checkbox and the map in agreement. If a previous good frame is
+    // still on the map, keep BOTH the layer and the box checked (and say it is
+    // stale). If nothing is rendering, clear the box. An unchecked product
+    // must never paint pixels.
+    if (window._combinedLiveChlLayer) {
+      window._combinedLiveChlLayer.setVisible(true);
+      if (chkLiveChl) chkLiveChl.checked = true;
+      if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll: showing last good frame (${err.message})`;
+    } else {
+      if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll unavailable: ${err.message}`;
+      if (chkLiveChl) chkLiveChl.checked = false;
+    }
   }
 }
 if (chkLiveChl) chkLiveChl.addEventListener("change", e => setLiveChlVisibility(e.target.checked));
@@ -6641,7 +6653,12 @@ async function renderCombinedMode() {
 
   const chlFrames = framesByVar.chl || [];
   const chlScanTimeDiv = document.getElementById("combined-chl-scan-time");
-  if (chlFrames.length) {
+  // The Chlorophyll toggle owns the standard CHL raster. When it is OFF the
+  // product must not paint pixels at all, so do not fetch, build, or add the
+  // layer. Live Chlorophyll is a separate layer (zIndex 11) gated by its own
+  // toggle — the two rasters must never both paint unless BOTH are checked.
+  const chlEnabled = !!chkChl?.checked;
+  if (chlEnabled && chlFrames.length) {
     const frame = chlFrames[chlFrames.length - 1];  // framesByVar.chl is sorted oldest-first
     const data = await fetchFrameData("chl", frame);
     const grid = await loadGridForVar("chl", data);
@@ -6668,6 +6685,15 @@ async function renderCombinedMode() {
       ? fmtDaytimeLocal(chlT)
       : "";
   } else {
+    // Drop any stale standard-CHL raster and its sample data so the cursor
+    // readout can never report a product the user has turned off.
+    if (window._combinedChlLayer && window._combinedMap) {
+      try { window._combinedMap.removeLayer(window._combinedChlLayer); } catch (_) {}
+    }
+    window._combinedChlLayer = null;
+    window._combinedChlData = null;
+    window._combinedChlGrid = null;
+    window._combinedChlScanTime = null;
     if (chlScanTimeDiv) chlScanTimeDiv.textContent = "";
   }
 
