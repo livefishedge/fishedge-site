@@ -6832,10 +6832,18 @@ async function renderCombinedMode() {
   // here and reuse; keep the 3857 coordinate for the cursor feature.
   const readoutEl = document.getElementById("combined-readout");
   const hoverTip = document.getElementById("combined-hover-tip");
-  const liveChlReadout = (lon, lat) => {
-    if (!window._combinedLiveChlLayer?.getVisible()) return null;
-    const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-    return sample?.value !== undefined ? `Live Chlorophyll ${formatChlValue(sample.value)}` : null;
+  const activeChlReadout = (lon, lat) => {
+    // Report only the CHL raster the user can currently see. Both products
+    // may coexist, but two values at one cursor are ambiguous.
+    if (window._combinedLiveChlLayer?.getVisible()) {
+      const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
+      return sample?.value !== undefined ? `CHL (Live) ${formatChlValue(sample.value)}` : null;
+    }
+    if (window._combinedChlLayer?.getVisible()) {
+      const sample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
+      return sample?.value !== undefined ? `CHL ${formatChlValue(sample.value)}` : null;
+    }
+    return null;
   };
   map.on("pointermove", (ev) => {
     if (!ev.coordinate) {
@@ -6848,10 +6856,8 @@ async function renderCombinedMode() {
     const lat4326 = xy4326[1];
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
-    const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon4326, lat4326);
-    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
-    const liveChl = liveChlReadout(lon4326, lat4326);
-    if (liveChl) parts.push(liveChl);
+    const chlReadout = activeChlReadout(lon4326, lat4326);
+    if (chlReadout) parts.push(chlReadout);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     // If the cursor is within 14px of a thermal-front hit point, also show
@@ -6891,12 +6897,10 @@ async function renderCombinedMode() {
     const lon4326 = xy4326[0];
     const lat4326 = xy4326[1];
     cursorFeature.getGeometry().setCoordinates(xy3857);
-    const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon4326, lat4326);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
-    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
-    const liveChl = liveChlReadout(lon4326, lat4326);
-    if (liveChl) parts.push(liveChl);
+    const chlReadout = activeChlReadout(lon4326, lat4326);
+    if (chlReadout) parts.push(chlReadout);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     // Mirror pointermove: include front info on click so the persistent
     // readout doesn't fall back to lat/lon+CHL+SST only and hide the
@@ -11849,12 +11853,13 @@ function installCaptainToolHandler(map) {
 
     // 4. CHL + SST raster sample as fallback
     const parts = [base];
-    const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
-    if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
-    const liveSample = window._combinedLiveChlLayer?.getVisible()
-      ? sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat)
-      : null;
-    if (liveSample?.value !== undefined) parts.push(`Live Chlorophyll ${formatChlValue(liveSample.value)}`);
+    if (window._combinedLiveChlLayer?.getVisible()) {
+      const liveSample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
+      if (liveSample?.value !== undefined) parts.push(`CHL (Live) ${formatChlValue(liveSample.value)}`);
+    } else if (window._combinedChlLayer?.getVisible()) {
+      const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
+      if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
+    }
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon, lat);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
     capSetReadout(parts.join("  "));
