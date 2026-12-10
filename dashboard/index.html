@@ -3506,10 +3506,12 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     const meta = await metaResponse.json();
     if (!meta.available) throw new Error(meta.note || "No live CHL map is available yet.");
     const metaTime = meta.scan_utc.replace(" ", "T") + ":00Z";
-    if (window._combinedLiveChlLayer && window._combinedLiveChlData?.time_iso === metaTime && window._combinedLiveChlData?.product_mode === mode) {
+    if (window._combinedLiveChlLayer && window._combinedLiveChlData?.time_iso === metaTime && window._combinedLiveChlData?.composite_type === meta.composite_type && window._combinedLiveChlData?.product_mode === mode) {
       const age = Math.max(0, Math.floor((Date.now() - Date.parse(metaTime)) / 60000));
       const incomplete = meta.history_complete === false ? " · history gaps flagged" : "";
-      const status = `Live Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.running_scan_count} scans${incomplete}`;
+      const status = meta.composite_type === "daily"
+        ? `Daily composite · age/confidence weighted · ${meta.source_scan_count} scans · latest observation ${meta.scan_local} EST · held until dawn`
+        : `Live Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.last_hour_scan_count} scans${incomplete}`;
       window._combinedLiveChlMeta = status;
       if (liveChlStatus) liveChlStatus.textContent = status;
       return;
@@ -3537,7 +3539,9 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     const age = Math.max(0, Math.floor((Date.now() - Date.parse(data.time_iso)) / 60000));
     const scans = meta.last_hour_scan_count;
     const freshness = age > 20 ? "DELAYED" : "fresh";
-    const status = `Last hour · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old (${freshness}) · ${scans} scans`;
+    const status = meta.composite_type === "daily"
+      ? `Daily composite · age/confidence weighted · ${meta.source_scan_count} scans · latest observation ${meta.scan_local} EST · held until dawn`
+      : `Last hour · ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old (${freshness}) · ${scans} scans`;
     window._combinedLiveChlMeta = status;
     if (liveChlStatus) liveChlStatus.textContent = status;
   } catch (err) {
