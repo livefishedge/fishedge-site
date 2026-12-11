@@ -10353,13 +10353,13 @@
     "dev/usec_md/chl/sgli/images/json/usec_md_20261208_2026342.1553_chl_SGLI.json": {
       "sig": [
         10836526,
-        1796929107557756382
+        1796946999209407454
       ]
     },
     "dev/usec_md/chl/sgli/images/json/usec_md_20261209_2026343.1527_chl_SGLI.json": {
       "sig": [
         8157829,
-        1796929065272432061
+        1796946966124189255
       ]
     },
     "dev/usec_md/uv/images/json/uv_usec_md_2026344_20261210_cmems-duacs.json": {
@@ -10383,13 +10383,13 @@
     "dev/usec_south/chl/sgli/images/json/usec_south_20261208_2026342.1553_chl_SGLI.json": {
       "sig": [
         9213773,
-        1796929443519435256
+        1796947300758520529
       ]
     },
     "dev/usec_south/chl/sgli/images/json/usec_south_20261209_2026343.1527_chl_SGLI.json": {
       "sig": [
         6697463,
-        1796929295982181911
+        1796947187820581260
       ]
     },
     "dev/usec_south/uv/images/json/uv_usec_south_2026344_20261210_cmems-duacs.json": {
@@ -10408,6 +10408,18 @@
       "sig": [
         5297783,
         1796925478997000086
+      ]
+    },
+    "dev/usec_md/chl/images/composites/json/usec_md_20261210_2026344.1716_chl_PACE-OCI.json": {
+      "sig": [
+        3735510,
+        1796946864043027089
+      ]
+    },
+    "dev/usec_south/chl/images/composites/json/usec_south_20261210_2026344.1805_chl_PACE-OCI.json": {
+      "sig": [
+        5326404,
+        1796947045642889257
       ]
     }
   }
