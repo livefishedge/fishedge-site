@@ -2739,6 +2739,17 @@ async function initDesktopMapIfNeeded() {
   return desktopMapState.map;
 }
 
+function formatLiveChlPixelAge(data, sample, nowMs = Date.now()) {
+  if (!sample || sample.value === undefined) return "";
+  const stamp = data?.effective_observation_time_unix_s?.[sample.row]?.[sample.col];
+  if (typeof stamp !== "number" || !Number.isFinite(stamp) || stamp <= 0 || stamp * 1000 > nowMs) return "Age: unavailable";
+  return `Age: ${((nowMs - stamp * 1000) / 3600000).toFixed(1)} hr`;
+}
+function formatLiveChlReadout(sample, data, nowMs = Date.now()) {
+  if (sample?.value === undefined) return null;
+  return `CHL (Live) ${formatChlValue(sample.value)} · ${formatLiveChlPixelAge(data, sample, nowMs)}`;
+}
+
 function sampleRasterValueAt(varKey, gridInfo, dataObj, lon, lat) {
   if (!gridInfo || !dataObj || !isFinite(lon) || !isFinite(lat)) return null;
   const z = mobileZForVar(varKey, dataObj);
@@ -6867,7 +6878,7 @@ async function renderCombinedMode() {
     // may coexist, but two values at one cursor are ambiguous.
     if (window._combinedLiveChlLayer?.getVisible()) {
       const sample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-      return sample?.value !== undefined ? `CHL (Live) ${formatChlValue(sample.value)}` : null;
+      return formatLiveChlReadout(sample, window._combinedLiveChlData);
     }
     if (window._combinedChlLayer?.getVisible()) {
       const sample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
@@ -11887,7 +11898,7 @@ function installCaptainToolHandler(map) {
     const parts = [base];
     if (window._combinedLiveChlLayer?.getVisible()) {
       const liveSample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
-      if (liveSample?.value !== undefined) parts.push(`CHL (Live) ${formatChlValue(liveSample.value)}`);
+      if (liveSample?.value !== undefined) parts.push(formatLiveChlReadout(liveSample, window._combinedLiveChlData));
     } else if (window._combinedChlLayer?.getVisible()) {
       const chlSample = sampleRasterValueAt("chl", window._combinedChlGrid, window._combinedChlData, lon, lat);
       if (chlSample?.value !== undefined) parts.push(`CHL ${formatChlValue(chlSample.value)}`);
