@@ -1,6 +1,6 @@
 {
   "region": "usec_md",
-  "last_updated": "2026-12-12T16:05:43.696932Z",
+  "last_updated": "2026-12-12T17:01:35.817664Z",
   "vars": [
     "chl",
     "sst",
@@ -10,26 +10,6 @@
   ],
   "frames": {
     "chl": [
-      {
-        "var": "chl",
-        "id": "usec_md_20261111_2026315.1609_chl_SGLI",
-        "label": "2026-11-11 16:09 UTC | SGLI",
-        "time_iso": "2026-11-11T16:09:00Z",
-        "json_path": "data/usec_md/chl/usec_md_20261111_2026315.1609_chl_SGLI.json",
-        "grid_file": "frame_bbox",
-        "product_level": null,
-        "stitched": false
-      },
-      {
-        "var": "chl",
-        "id": "usec_md_20261111_2026315.1654_chl_PACE-OCI",
-        "label": "2026-11-11 16:54 UTC | PACE-OCI",
-        "time_iso": "2026-11-11T16:54:00Z",
-        "json_path": "data/usec_md/chl/usec_md_20261111_2026315.1654_chl_PACE-OCI.json",
-        "grid_file": "frame_bbox",
-        "product_level": null,
-        "stitched": false
-      },
       {
         "var": "chl",
         "id": "usec_md_20261112_2026316.1453_chl_S3A-S3B",
