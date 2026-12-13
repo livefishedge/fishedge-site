@@ -2171,7 +2171,7 @@ function formatArrowSpeed(ms) {
 }
 function formatDist(km) {
   if (km === null || km === undefined) return "";
-  if (thermalDistUnit === "nm") return `${kmToNm(km).toFixed(1)} nm`;
+  if (thermalDistUnit === "nm") return `${kmToNmDistance(km).toFixed(1)} nm`;
   return `${km.toFixed(1)} km`;
 }
 function cToF(c) { return c * 9 / 5 + 32; }

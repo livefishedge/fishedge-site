@@ -1,0 +1,16 @@
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const html = fs.readFileSync(process.argv[2] || 'dashboard/index.html', 'utf8');
+const names = ['kmToNm', 'kmToNmDistance', 'formatDist', 'getDistanceKm'];
+const code = names.map(n => {const start = html.indexOf('function '+n+'('); assert(start >= 0, n); const lineEnd = html.indexOf('\n', start); if (html.slice(start, lineEnd).includes('}')) return html.slice(start, lineEnd); const end = html.indexOf('\n}', lineEnd); assert(end > start, n); return html.slice(start, end + 2);}).join('\n');
+const ctx = vm.createContext({}); vm.runInContext("let thermalDistUnit = 'nm';\n" + code, ctx);
+const evaluate = s => vm.runInContext(s, ctx);
+assert.equal(evaluate('formatDist(1.852)'), '1.0 nm');
+assert.equal(evaluate('formatDist(18.52)'), '10.0 nm');
+assert.equal(evaluate('kmToNm(1)'), 1.852, 'gradient conversion must stay multiplicative');
+const km = evaluate('getDistanceKm({lon:-75,lat:35},{lon:-75,lat:36})');
+assert(Math.abs(km - 111.195) < 0.01);
+assert.equal(evaluate('formatDist('+km+')'), '60.0 nm');
+evaluate("thermalDistUnit = 'km'"); assert.equal(evaluate('formatDist(18.52)'), '18.5 km');
+console.log('PASS nautical distance, degree-of-latitude reference, km mode, unchanged gradient units');
