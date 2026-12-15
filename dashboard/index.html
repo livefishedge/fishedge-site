@@ -7179,7 +7179,11 @@ function buildCurrentFlowLayer(data, grid, map) {
     if(frame.time-last<30)return canvas;
     const dt=.00004*140*Math.min(2,(frame.time-last)/32);last=frame.time;
     ctx.clearRect(0,0,w,h);ctx.lineJoin=ctx.lineCap='round';
-    const target=Math.max(compact?900:1400,Math.min(compact?1800:2400,Math.round(w*h/(compact?240:180))));
+    // Budget in CSS pixels, not map units: zooming magnifies each track.
+    const zoomIn=Math.max(0,frame.viewState.zoom-7);
+    const density=Math.max(.12,Math.pow(.55,zoomIn));
+    const target=Math.round(Math.min(compact?1600:2200,w*h/(compact?260:225))*density);
+    const maxLength=(compact?38:52)*Math.max(.6,1-.1*zoomIn);
     for(let n=0;n<target*2 && particles.length<target;n++){
       const coord=map.getCoordinateFromPixel([Math.random()*w,Math.random()*h]);
       if(!coord)break;
@@ -7193,11 +7197,22 @@ function buildCurrentFlowLayer(data, grid, map) {
       if(!velocity(p.lon,p.lat))return false;
       const xy=map.getPixelFromCoordinate(ol.proj.fromLonLat([p.lon,p.lat]));
       if(!xy||xy[0]<0||xy[1]<0||xy[0]>w||xy[1]>h)return false;
-      const path=p.trail;path.push(xy);if(path.length>(compact?73:113))path.shift();
+      const path=p.trail, prev=path.at(-1);
+      xy.step=prev?Math.hypot(xy[0]-prev[0],xy[1]-prev[1]):0;
+      p.length=(p.length||0)+xy.step;
+      path.push(xy);
+      while(path.length>2 && (path.length>(compact?73:113)||p.length>maxLength)){
+        path.shift();p.length-=path[0].step;
+      }
+      if(p.length>maxLength){
+        const ratio=maxLength/p.length;
+        path[0]=[xy[0]+(prev[0]-xy[0])*ratio,xy[1]+(prev[1]-xy[1])*ratio];
+        p.length=xy.step=maxLength;
+      }
       const speed=Math.min(1,a[2]*1.943844492/2), bands=Math.min(6,path.length-1);
       // Dark casing stays visible over bright CHL; white core over deep water.
-      const width=.75+.3*speed;
-      ctx.strokeStyle='#08152B';ctx.lineWidth=width+1.0;
+      const width=.5+.22*speed;
+      ctx.strokeStyle='#08152B';ctx.lineWidth=width+.65;
       ctx.globalAlpha=.58*Math.max(.35,1-p.age/p.maxAge);
       ctx.beginPath();ctx.moveTo(...path[0]);
       for(let j=1;j<path.length;j++)ctx.lineTo(...path[j]);
