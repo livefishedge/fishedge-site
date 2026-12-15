@@ -6897,6 +6897,8 @@ async function renderCombinedMode() {
     const lat4326 = xy4326[1];
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
+    const flowSpeed = window._combinedUvLayer?.getVisible() ? window._combinedUvLayer.speedAt(lon4326,lat4326) : null;
+    if(Number.isFinite(flowSpeed)) parts.push(flowSpeed.toFixed(2)+" m/s (current)");
     const chlReadout = activeChlReadout(lon4326, lat4326);
     if (chlReadout) parts.push(chlReadout);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
@@ -6940,6 +6942,8 @@ async function renderCombinedMode() {
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
+    const flowSpeed = window._combinedUvLayer?.getVisible() ? window._combinedUvLayer.speedAt(lon4326,lat4326) : null;
+    if(Number.isFinite(flowSpeed)) parts.push(flowSpeed.toFixed(2)+" m/s (current)");
     const chlReadout = activeChlReadout(lon4326, lat4326);
     if (chlReadout) parts.push(chlReadout);
     if (sstSample?.value !== undefined) parts.push(formatSstValue(sstSample.value));
@@ -7141,40 +7145,87 @@ function extractContourSegments(bd, level, sx, sy, extent) {
   return segments;
 }
 
-function buildDesktopUvArrowLayer(data, grid) {
-  const uvData = (data.data && !Array.isArray(data.data)) ? data.data : data;
-  const { xAxis, yAxis, nx, ny } = grid;
-  if (!xAxis?.length || !yAxis?.length) return null;
-  const features = [];
-  const step = Math.max(2, Math.floor(Math.sqrt(nx * ny) / 72));
-  const dxg = Math.abs((xAxis[1] ?? xAxis[0]) - xAxis[0]) || 0.01;
-  const dyg = Math.abs((yAxis[1] ?? yAxis[0]) - yAxis[0]) || 0.01;
-  const cell = Math.min(dxg, dyg);
-  for (let row = 0; row < ny; row += step) {
-    for (let col = 0; col < nx; col += step) {
-      const vector = uvVectorAt(uvData.u, uvData.v, row, col);
-      const u = vector?.[0];
-      const v = vector?.[1];
-      if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
-      const spd = Math.sqrt(u * u + v * v);
-      if (spd < UV_ARROW_MIN_SPEED || spd > 3) continue;
-      const lon = xAxis[col];
-      const lat = yAxis[row];
-      const arrowLen = uvArrowLengthCells(spd) * cell;
-      const geom = buildArrowGeometry(lon, lat, u, v, arrowLen, cell);
-      if (geom) features.push(new ol.Feature({ geometry: geom, speed: spd }));
-    }
+// Captain's Dashboard: planner-style SST filaments on the selected UV analysis.
+// OpenLayers owns the render loop: hidden/removed layers stop requesting frames.
+function buildCurrentFlowLayer(data, grid, map) {
+  const {u,v} = data.data && !Array.isArray(data.data) ? data.data : data;
+  const {xAxis:x,yAxis:y} = grid;
+  if (!u || !v || !x?.length || !y?.length) return null;
+  const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+  canvas.className='captain-current-flow';
+  canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const stops=[[0,23,63,138],[.16,23,111,179],[.32,22,166,183],[.48,84,200,120],[.62,216,212,71],[.78,242,159,50],[1,217,71,50]];
+  let sampleData=null,sampleGrid=null;
+  // Color from one SST frame even with the SST raster off. Keep it private
+  // so the disabled raster cannot leak into the cursor or LogBook.
+  const sourceFrame=[...(framesByVar.sst||[])].sort((a,b)=>epochMsForFrame('sst',b)-epochMsForFrame('sst',a))[0];
+  if(sourceFrame && document.getElementById('chk-combined-uv')?.checked) {
+    fetchFrameData('sst',sourceFrame).then(async payload=>{
+      sampleGrid=await loadGridForVar('sst',payload);
+      sampleData=payload;
+    }).catch(()=>{}); // Unavailable temperature uses the planner's cyan.
   }
-  if (!features.length) return null;
-  const source = new ol.source.Vector({ features, wrapX: false, projection: "EPSG:4326" });
-  const layer = new ol.layer.Vector({
-    source,
-    style: (feature) => new ol.style.Style({
-      stroke: new ol.style.Stroke({ color: "rgba(0,0,0,0.85)", width: 1.45, lineCap: "round", lineJoin: "round" })
-    }),
-    zIndex: 20
-  });
-  return layer;
+  function color(lon,lat) {
+    const c=sampleRasterValueAt('sst',sampleGrid,sampleData,lon,lat)?.value;
+    if (!Number.isFinite(c)) return '#70d6ff';
+    const low=REGION_ID==='usec_south'?80:65;
+    const t=Math.min(1,Math.max(0,(c*1.8+32-low)/(90-low)));
+    const i=stops.findIndex((a,i)=>i && a[0]>=t), a=stops[i-1], b=stops[i];
+    return 'rgb('+[1,2,3].map(k=>Math.round(a[k]+(b[k]-a[k])*(t-a[0])/(b[0]-a[0]))).join(',')+')';
+  }
+  const fx=(x.length-1)/(x.at(-1)-x[0]), fy=(y.length-1)/(y.at(-1)-y[0]);
+  function velocity(lon,lat) {
+    const X=(lon-x[0])*fx,Y=(lat-y[0])*fy,i=Math.floor(X),j=Math.floor(Y);
+    if(i<0||j<0||i>=x.length-1||j>=y.length-1)return null;
+    let east=0,north=0;
+    for(let r=j;r<=j+1;r++) for(let s=i;s<=i+1;s++){
+      const a=u[r]?.[s],b=v[r]?.[s];
+      if(!Number.isFinite(a)||!Number.isFinite(b))return null;
+      const w=(1-Math.abs(s-X))*(1-Math.abs(r-Y));east+=a*w;north+=b*w;
+    }
+    const speed=Math.hypot(east,north);
+    return speed*1.943844492>=.05 && speed<=3 ? [east/Math.cos(lat*Math.PI/180),north,speed] : null;
+  }
+  let particles=[], last=0, viewKey='',sst;
+  const flowLayer = new ol.layer.Layer({zIndex:18,render(frame){
+    const [w,h]=frame.size, d=frame.pixelRatio, compact=w<600;
+    const key=[...frame.extent,w,h,d,frame.viewState.rotation].join(':');
+    if(key!==viewKey || sst!==sampleData){
+      viewKey=key;sst=sampleData;particles=[];last=0;
+      canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);
+    }
+    frame.animate=true;
+    if(frame.time-last<30)return canvas;
+    const dt=.00004*140*Math.min(2,(frame.time-last)/32);last=frame.time;
+    ctx.clearRect(0,0,w,h);ctx.lineJoin=ctx.lineCap='round';
+    const target=Math.max(compact?900:1400,Math.min(compact?1800:2400,Math.round(w*h/(compact?240:180))));
+    for(let n=0;n<target*2 && particles.length<target;n++){
+      const coord=map.getCoordinateFromPixel([Math.random()*w,Math.random()*h]);
+      if(!coord)break;
+      const [lon,lat]=ol.proj.toLonLat(coord);
+      if(velocity(lon,lat))particles.push({lon,lat,age:Math.random()*180,maxAge:840+Math.random()*600,color:color(lon,lat),trail:[]});
+    }
+    particles=particles.filter(p=>{
+      const a=velocity(p.lon,p.lat);if(!a||++p.age>=p.maxAge)return false;
+      const mid=velocity(p.lon+a[0]*dt/2,p.lat+a[1]*dt/2);if(!mid)return false;
+      p.lon+=mid[0]*dt;p.lat+=mid[1]*dt;
+      if(!velocity(p.lon,p.lat))return false;
+      const xy=map.getPixelFromCoordinate(ol.proj.fromLonLat([p.lon,p.lat]));
+      if(!xy||xy[0]<0||xy[1]<0||xy[0]>w||xy[1]>h)return false;
+      const path=p.trail;path.push(xy);if(path.length>(compact?73:113))path.shift();
+      const speed=Math.min(1,a[2]*1.943844492/2), bands=Math.min(6,path.length-1);
+      ctx.strokeStyle=p.color;ctx.lineWidth=.55+.35*speed;
+      for(let k=0;k<bands;k++){
+        const start=Math.floor(k*(path.length-1)/bands),end=Math.floor((k+1)*(path.length-1)/bands);
+        ctx.globalAlpha=Math.min(.82,(.26+.32*(k+1)/bands+.18*speed)*Math.max(.25,1-p.age/p.maxAge));
+        ctx.beginPath();ctx.moveTo(...path[start]);for(let j=start+1;j<=end;j++)ctx.lineTo(...path[j]);ctx.stroke();
+      }
+      return true;
+    });
+    return canvas;
+  }});
+  flowLayer.speedAt=(lon,lat)=>velocity(lon,lat)?.[2]??null;
+  return flowLayer;
 }
 
 function buildArrowGeometry(lon, lat, u, v, len, cell) {
@@ -7841,6 +7892,7 @@ function combinedChlWireHoursDropdown() {
 //   - updates #combined-uv-scan-time with a label that describes the
 //     data actually shown
 async function rebuildCombinedUvLayer(map, { hoursMode = "latest" } = {}) {
+  const generation = map.__uvGeneration = (map.__uvGeneration || 0) + 1;
   const uvFrames = framesByVar.uv || [];
   const uvScanTimeDiv = document.getElementById("combined-uv-scan-time");
   // Remove existing
@@ -7883,6 +7935,7 @@ async function rebuildCombinedUvLayer(map, { hoursMode = "latest" } = {}) {
   try {
     const data = await fetchFrameData("uv", frame);
     const grid = await loadGridForVar("uv", data);
+    if(map!==window._combinedMap || map.__uvGeneration!==generation)return null;
     window._combinedUvGrid = grid;
     window._combinedUvData = data;
     // Sea Level is contour-only. Currents remain a separate arrow layer.
@@ -7897,7 +7950,7 @@ async function rebuildCombinedUvLayer(map, { hoursMode = "latest" } = {}) {
       map.addLayer(heightLayer);
       window._combinedHeightLayer = heightLayer;
     }
-    const arrowLayer = buildDesktopUvArrowLayer(data, grid);
+    const arrowLayer = buildCurrentFlowLayer(data, grid, map);
     if (arrowLayer && map) {
       const chk = document.getElementById("chk-combined-uv");
       arrowLayer.setVisible(chk ? chk.checked : true);
@@ -11423,12 +11476,12 @@ function waypointsToGPX(pts) {
     const ts = p.ts ? new Date(p.ts).toISOString() : new Date().toISOString();
     const name = `${i + 1}`;
     const desc = [
-      p.chl !== null ? `CHL:${p.chl.toFixed(2)}mg/m3` : null,
-      p.sst !== null ? `SST:${formatSstValue(p.sst)}` : null,
+      Number.isFinite(p.chl) ? `CHL:${p.chl.toFixed(2)}mg/m3` : null,
+      Number.isFinite(p.sst) ? `SST:${formatSstValue(p.sst)}` : null,
       p.height !== null && p.height !== undefined ? `Height:${formatSshValue(p.height)}` : null,
       p.depth !== null && p.depth !== undefined ? `Depth:${formatDepth(p.depth)}` : null,
       p.speed !== null && p.speed !== undefined ? `Current:${p.speed.toFixed(2)}m/s @ ${p.direction?.toFixed(0) || "?"}deg` : null,
-      p.freshness !== null ? `Fresh:${p.freshness}h` : null,
+      Number.isFinite(p.freshness) ? `Fresh:${p.freshness}h` : null,
       p.ts ? `Captured:${new Date(p.ts).toISOString()}` : null,
     ].filter(Boolean).join(' | ');
     return `  <wpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}">
@@ -11455,13 +11508,13 @@ function waypointsToCSV(pts) {
   pts.forEach((p, i) => {
     rows.push([
       p.lat.toFixed(6), p.lon.toFixed(6), String(i + 1),
-      p.chl !== null ? p.chl.toFixed(3) : '',
-      p.sst !== null ? formatSstValue(p.sst) : '',
+      Number.isFinite(p.chl) ? p.chl.toFixed(3) : '',
+      Number.isFinite(p.sst) ? formatSstValue(p.sst) : '',
       p.height !== null && p.height !== undefined ? formatSshValue(p.height) : '',
       p.depth !== null && p.depth !== undefined ? formatDepth(p.depth) : '',
       p.speed !== null && p.speed !== undefined ? p.speed.toFixed(3) : '',
       p.direction !== null && p.direction !== undefined ? p.direction.toFixed(1) : '',
-      p.freshness !== null ? p.freshness : '',
+      Number.isFinite(p.freshness) ? p.freshness : '',
       p.ts ? new Date(p.ts).toISOString() : ''
     ]);
   });
@@ -11479,7 +11532,7 @@ function waypointsToGeoJSON(pts) {
         name: String(i + 1),
         chl_mgm3: p.chl,
         sst: p.sst,
-        sst_display: p.sst !== null ? formatSstValue(p.sst) : null,
+        sst_display: Number.isFinite(p.sst) ? formatSstValue(p.sst) : null,
         height: p.height,
         height_display: p.height !== null && p.height !== undefined ? formatSshValue(p.height) : null,
         depth_m: p.depth,
@@ -11496,12 +11549,12 @@ function waypointsToGeoJSON(pts) {
 function waypointsToKML(pts) {
   const wpts = pts.map((p, i) => {
     const desc = [
-      p.chl !== null ? `CHL: ${p.chl.toFixed(2)} mg/m³` : '',
-      p.sst !== null ? `SST: ${formatSstValue(p.sst)}` : '',
+      Number.isFinite(p.chl) ? `CHL: ${p.chl.toFixed(2)} mg/m³` : '',
+      Number.isFinite(p.sst) ? `SST: ${formatSstValue(p.sst)}` : '',
       p.height !== null && p.height !== undefined ? `Height: ${formatSshValue(p.height)}` : '',
       p.depth !== null && p.depth !== undefined ? `Depth: ${formatDepth(p.depth)}` : '',
       p.speed !== null && p.speed !== undefined ? `Current: ${p.speed.toFixed(2)} m/s @ ${p.direction?.toFixed(0) || "?"}°` : '',
-      p.freshness !== null ? `Fresh: ${p.freshness}h ago` : ''
+      Number.isFinite(p.freshness) ? `Fresh: ${p.freshness}h ago` : ''
     ].filter(Boolean).join('<br/>');
     return `  <Placemark>
     <name>${i + 1}</name>
@@ -11526,13 +11579,13 @@ function waypointsToKML(pts) {
 function buildShareURL(pts) {
   const minimal = pts.map(p => ({
     l: p.lat.toFixed(5), L: p.lon.toFixed(5),
-    c: p.chl !== null ? p.chl.toFixed(3) : '',
-    s: p.sst !== null ? p.sst.toFixed(2) : '',
+    c: Number.isFinite(p.chl) ? p.chl.toFixed(3) : '',
+    s: Number.isFinite(p.sst) ? p.sst.toFixed(2) : '',
     h: p.height !== null && p.height !== undefined ? p.height.toFixed(2) : '',
     d: p.depth !== null && p.depth !== undefined ? p.depth.toFixed(1) : '',
     u: p.speed !== null && p.speed !== undefined ? p.speed.toFixed(3) : '',
     q: p.direction !== null && p.direction !== undefined ? p.direction.toFixed(1) : '',
-    f: p.freshness !== null ? p.freshness : ''
+    f: Number.isFinite(p.freshness) ? p.freshness : ''
   }));
   const json = JSON.stringify(minimal);
   const b64 = btoa(encodeURIComponent(json));
@@ -11883,19 +11936,12 @@ function installCaptainToolHandler(map) {
     const frontInfo = combinedFrontClickInfo(map, ev.coordinate, pixel);
     if (frontInfo) { capSetReadout(`${base}  ${frontInfo}`); return; }
 
-    // 3. UV arrow current speed
-    let arrowSpeed = null;
-    if (window._combinedUvLayer) {
-      map.forEachFeatureAtPixel(pixel, feature => {
-        if (arrowSpeed !== null) return;
-        const s = feature.get("speed");
-        if (Number.isFinite(s)) arrowSpeed = s;
-      }, { hitTolerance: 8 });
-    }
-    if (arrowSpeed !== null) { capSetReadout(`${base}, ${arrowSpeed.toFixed(2)} m/s (current)`); return; }
+    // Sample the vector grid, not a moving screen pixel.
+    const currentSpeed=window._combinedUvLayer?.getVisible() ? window._combinedUvLayer.speedAt(lon,lat) : null;
 
     // 4. CHL + SST raster sample as fallback
     const parts = [base];
+    if(Number.isFinite(currentSpeed)) parts.push(currentSpeed.toFixed(2)+" m/s (current)");
     if (window._combinedLiveChlLayer?.getVisible()) {
       const liveSample = sampleRasterValueAt("chl", window._combinedLiveChlGrid, window._combinedLiveChlData, lon, lat);
       if (liveSample?.value !== undefined) parts.push(formatLiveChlReadout(liveSample, window._combinedLiveChlData));

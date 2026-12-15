@@ -16,7 +16,12 @@ assert(dashboard.includes('href="/planner/">PLANNER</a>'), 'dashboard menu must 
 assert(dashboard.includes("loadDashboardLogBookItem(item)"), 'dashboard LogBook rows must load records onto the map');
 assert(dashboard.includes('const dashboardLoadedLogBookIds = new Set()'), 'dashboard must track loaded LogBook records');
 assert(dashboard.includes('unloadDashboardLogBookItem'), 'dashboard LogBook rows must unload records from the map');
-assert(dashboard.includes("edit.textContent = 'Edit'"), 'dashboard LogBook rows must expose Edit actions');
+for (const record of ['waypoint', 'distance']) {
+  const row = dashboard.split("Click to edit this " + record)[1]?.split('const load =')[0] || '';
+  assert(row.includes("label.addEventListener('click'") && row.includes("label.addEventListener('keydown'") &&
+    row.includes("event.key === 'Enter'") && row.includes("event.key === ' '") &&
+    row.split('editDashboardLogBookItem(item)').length >= 3, record + ' must support pointer and keyboard editing');
+}
 assert(dashboard.includes('async function editDashboardLogBookItem'), 'dashboard LogBook Edit must expose editable fields');
 assert(dashboard.includes('await refreshDashboardLogBook()'), 'dashboard Load/Unload must refresh row state');
 assert(dashboard.includes('html.fishedge-native-fullscreen #combined-menu-btn'), 'dashboard must hide the hamburger in native fullscreen');
