@@ -7196,8 +7196,8 @@ function buildCurrentFlowLayer(data, grid, map) {
       const path=p.trail;path.push(xy);if(path.length>(compact?73:113))path.shift();
       const speed=Math.min(1,a[2]*1.943844492/2), bands=Math.min(6,path.length-1);
       // Dark casing stays visible over bright CHL; white core over deep water.
-      const width=1.05+.4*speed;
-      ctx.strokeStyle='#08152B';ctx.lineWidth=width+1.55;
+      const width=.75+.3*speed;
+      ctx.strokeStyle='#08152B';ctx.lineWidth=width+1.0;
       ctx.globalAlpha=.58*Math.max(.35,1-p.age/p.maxAge);
       ctx.beginPath();ctx.moveTo(...path[0]);
       for(let j=1;j<path.length;j++)ctx.lineTo(...path[j]);
