@@ -7145,7 +7145,7 @@ function extractContourSegments(bd, level, sx, sy, extent) {
   return segments;
 }
 
-// Captain's Dashboard: planner-style SST filaments on the selected UV analysis.
+// Captain's Dashboard: high-contrast current filaments on the selected UV analysis.
 // OpenLayers owns the render loop: hidden/removed layers stop requesting frames.
 function buildCurrentFlowLayer(data, grid, map) {
   const {u,v} = data.data && !Array.isArray(data.data) ? data.data : data;
@@ -7154,25 +7154,6 @@ function buildCurrentFlowLayer(data, grid, map) {
   const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
   canvas.className='captain-current-flow';
   canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-  const stops=[[0,23,63,138],[.16,23,111,179],[.32,22,166,183],[.48,84,200,120],[.62,216,212,71],[.78,242,159,50],[1,217,71,50]];
-  let sampleData=null,sampleGrid=null;
-  // Color from one SST frame even with the SST raster off. Keep it private
-  // so the disabled raster cannot leak into the cursor or LogBook.
-  const sourceFrame=[...(framesByVar.sst||[])].sort((a,b)=>epochMsForFrame('sst',b)-epochMsForFrame('sst',a))[0];
-  if(sourceFrame && document.getElementById('chk-combined-uv')?.checked) {
-    fetchFrameData('sst',sourceFrame).then(async payload=>{
-      sampleGrid=await loadGridForVar('sst',payload);
-      sampleData=payload;
-    }).catch(()=>{}); // Unavailable temperature uses the planner's cyan.
-  }
-  function color(lon,lat) {
-    const c=sampleRasterValueAt('sst',sampleGrid,sampleData,lon,lat)?.value;
-    if (!Number.isFinite(c)) return '#70d6ff';
-    const low=REGION_ID==='usec_south'?80:65;
-    const t=Math.min(1,Math.max(0,(c*1.8+32-low)/(90-low)));
-    const i=stops.findIndex((a,i)=>i && a[0]>=t), a=stops[i-1], b=stops[i];
-    return 'rgb('+[1,2,3].map(k=>Math.round(a[k]+(b[k]-a[k])*(t-a[0])/(b[0]-a[0]))).join(',')+')';
-  }
   const fx=(x.length-1)/(x.at(-1)-x[0]), fy=(y.length-1)/(y.at(-1)-y[0]);
   function velocity(lon,lat) {
     const X=(lon-x[0])*fx,Y=(lat-y[0])*fy,i=Math.floor(X),j=Math.floor(Y);
@@ -7186,12 +7167,12 @@ function buildCurrentFlowLayer(data, grid, map) {
     const speed=Math.hypot(east,north);
     return speed*1.943844492>=.05 && speed<=3 ? [east/Math.cos(lat*Math.PI/180),north,speed] : null;
   }
-  let particles=[], last=0, viewKey='',sst;
+  let particles=[], last=0, viewKey='';
   const flowLayer = new ol.layer.Layer({zIndex:18,render(frame){
     const [w,h]=frame.size, d=frame.pixelRatio, compact=w<600;
     const key=[...frame.extent,w,h,d,frame.viewState.rotation].join(':');
-    if(key!==viewKey || sst!==sampleData){
-      viewKey=key;sst=sampleData;particles=[];last=0;
+    if(key!==viewKey){
+      viewKey=key;particles=[];last=0;
       canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);ctx.setTransform(d,0,0,d,0,0);
     }
     frame.animate=true;
@@ -7203,7 +7184,7 @@ function buildCurrentFlowLayer(data, grid, map) {
       const coord=map.getCoordinateFromPixel([Math.random()*w,Math.random()*h]);
       if(!coord)break;
       const [lon,lat]=ol.proj.toLonLat(coord);
-      if(velocity(lon,lat))particles.push({lon,lat,age:Math.random()*180,maxAge:840+Math.random()*600,color:color(lon,lat),trail:[]});
+      if(velocity(lon,lat))particles.push({lon,lat,age:Math.random()*180,maxAge:840+Math.random()*600,trail:[]});
     }
     particles=particles.filter(p=>{
       const a=velocity(p.lon,p.lat);if(!a||++p.age>=p.maxAge)return false;
@@ -7214,10 +7195,17 @@ function buildCurrentFlowLayer(data, grid, map) {
       if(!xy||xy[0]<0||xy[1]<0||xy[0]>w||xy[1]>h)return false;
       const path=p.trail;path.push(xy);if(path.length>(compact?73:113))path.shift();
       const speed=Math.min(1,a[2]*1.943844492/2), bands=Math.min(6,path.length-1);
-      ctx.strokeStyle=p.color;ctx.lineWidth=.55+.35*speed;
+      // Dark casing stays visible over bright CHL; white core over deep water.
+      const width=1.05+.4*speed;
+      ctx.strokeStyle='#08152B';ctx.lineWidth=width+1.55;
+      ctx.globalAlpha=.58*Math.max(.35,1-p.age/p.maxAge);
+      ctx.beginPath();ctx.moveTo(...path[0]);
+      for(let j=1;j<path.length;j++)ctx.lineTo(...path[j]);
+      ctx.stroke();
+      ctx.strokeStyle='#FFFFFF';ctx.lineWidth=width;
       for(let k=0;k<bands;k++){
         const start=Math.floor(k*(path.length-1)/bands),end=Math.floor((k+1)*(path.length-1)/bands);
-        ctx.globalAlpha=Math.min(.82,(.26+.32*(k+1)/bands+.18*speed)*Math.max(.25,1-p.age/p.maxAge));
+        ctx.globalAlpha=Math.min(1,(.38+.55*(k+1)/bands+.12*speed)*Math.max(.45,1-p.age/p.maxAge));
         ctx.beginPath();ctx.moveTo(...path[start]);for(let j=start+1;j<=end;j++)ctx.lineTo(...path[j]);ctx.stroke();
       }
       return true;
