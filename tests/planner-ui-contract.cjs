@@ -109,7 +109,12 @@ assert(html.includes('href="/dashboard/">Dashboard</a>'), 'planner menu must lin
 assert(html.includes('class="bv-menu-footer"'), 'planner menu must use a dedicated navigation footer');
 assert(html.includes("? 'Unload' : 'Load'"), 'planner LogBook rows must expose Load/Unload actions');
 assert(html.includes('const plannerLoadedLogBookIds = new Set()'), 'planner must track loaded LogBook records');
-assert(html.includes("textContent = 'Edit'"), 'planner LogBook rows must expose Edit actions');
+for (const record of ['waypoint', 'distance']) {
+  const row = html.split("Click to edit this " + record)[1]?.split('const load =')[0] || '';
+  assert(row.includes("label.addEventListener('click'") && row.includes("label.addEventListener('keydown'") &&
+    row.includes("event.key === 'Enter'") && row.includes("event.key === ' '") &&
+    row.split('editPlannerLogBookItem(item)').length >= 3, record + ' must support pointer and keyboard editing');
+}
 assert(html.includes('const plannerLoadedDistanceIds = new Map()'), 'planner must retain distance record IDs for edits');
 assert(html.includes('async function editPlannerLogBookItem'), 'planner LogBook Edit must expose editable fields');
 assert(html.includes("setPlannerTool('saved')"), 'planner Load/Unload must preserve the LogBook viewer');

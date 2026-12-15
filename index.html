@@ -45,9 +45,9 @@
           Try FishEdge free this season — limited to the first 100 users.
         </p>
         <div class="ctas">
-          <a class="cta-primary" href="https://app.fishedge.live/dashboard/register.html" data-when-auth="hide" data-cta-surface="hero-primary">Join</a>
+          <a class="cta-primary" href="https://app.fishedge.live/dashboard/register.html" data-app-href="dashboard/register.html" data-when-auth="hide" data-cta-surface="hero-primary">Join</a>
           <div class="cta-secondary-wrap">
-            <a class="cta-secondary" href="https://app.fishedge.live/dashboard/" data-when-auth="hide" data-cta-surface="hero-secondary">Explore the Live Dashboard</a>
+            <a class="cta-secondary" href="https://app.fishedge.live/dashboard/" data-app-href="dashboard/" data-cta-surface="hero-secondary">Explore the Live Dashboard</a>
             <p class="cta-secondary-helper">See the edges captains look for.</p>
           </div>
         </div>
@@ -136,7 +136,7 @@
   <!-- Hero image lightbox (click-to-enlarge) — markup injected here so the
        opening animation has a guaranteed target to fade in. Hidden until JS
        adds .is-open. -->
-  <div class="hero-lightbox" id="hero-lightbox" role="dialog" aria-modal="true" aria-label="Image enlarged">
+  <div class="hero-lightbox" id="hero-lightbox" inert role="dialog" aria-modal="true" aria-label="Image enlarged">
     <button class="hero-lightbox-close" id="hero-lightbox-close" aria-label="Close">CLOSE</button>
     <img id="hero-lightbox-img" src="hero.png" alt="Live marine intelligence map preview — real Mid-Atlantic thermal front analysis from 2026-07-14, Ocean City MD focal point (enlarged)" />
   </div>
@@ -209,12 +209,15 @@
     var lightboxImg = document.getElementById('hero-lightbox-img');
     var closeBtn = document.getElementById('hero-lightbox-close');
 
-    var openLightbox = function (src, alt) {
+    var openerElement;
+    var openLightbox = function (src, alt, trigger) {
+      openerElement = trigger;
       if (!lightbox) return;
       if (lightboxImg) {
         if (src) lightboxImg.src = src;
         if (alt) lightboxImg.alt = alt;
       }
+      lightbox.inert = false;
       lightbox.classList.add('is-open');
       document.body.style.overflow = 'hidden';
       if (closeBtn) closeBtn.focus();
@@ -222,6 +225,8 @@
     var closeLightbox = function () {
       if (!lightbox) return;
       lightbox.classList.remove('is-open');
+      lightbox.inert = true;
+      if (openerElement) openerElement.focus({preventScroll:true});
       document.body.style.overflow = '';
     };
 
@@ -229,13 +234,13 @@
       heroBox.addEventListener('click', function (e) {
         e.preventDefault();
         var img = heroBox.querySelector('img');
-        openLightbox(img ? img.src : null, img ? img.alt : null);
+        openLightbox(img ? img.src : null, img ? img.alt : null, heroBox);
       });
       heroBox.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           var img = heroBox.querySelector('img');
-          openLightbox(img ? img.src : null, img ? img.alt : null);
+          openLightbox(img ? img.src : null, img ? img.alt : null, heroBox);
         }
       });
     }
@@ -245,7 +250,7 @@
       var activate = function () {
         var img = card.querySelector('img');
         var src = card.getAttribute('data-lightbox-src') || (img ? img.src : null);
-        openLightbox(src, img ? img.alt : null);
+        openLightbox(src, img ? img.alt : null, card);
       };
       card.addEventListener('click', activate);
       card.addEventListener('keydown', function (e) {
@@ -260,6 +265,11 @@
       });
     }
     document.addEventListener('keydown', function (e) {
+      // Close is the dialog's only interactive element.
+      if (e.key === 'Tab' && lightbox && lightbox.classList.contains('is-open')) {
+        e.preventDefault();
+        closeBtn.focus();
+      }
       if (e.key === 'Escape' && lightbox && lightbox.classList.contains('is-open')) {
         closeLightbox();
       }

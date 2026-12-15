@@ -1260,6 +1260,7 @@
         const r = await fetch(url, { cache: 'no-store', mode: 'cors' });
         if (r.ok) return await r.json();
       } catch (_) {}
+      if (new URL(url, location.href).origin === location.origin) throw new Error('Local JSON unavailable: ' + url);
       const proxied = CORS_PROXY + encodeURIComponent(url);
       const r = await fetch(proxied, { cache: 'no-store' });
       if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
@@ -1307,7 +1308,7 @@
         for (const frame of frames) {
           const remote = String(frame.json_path || '');
           const file = remote.split('/').pop();
-          const paths = [`/dashboard/data/sla/${file}`, `/data/sla/${file}`, remote];
+          const paths = [`/dashboard/data/${region}/sla/${file}`, `/dashboard/data/sla/${file}`];
           for (const path of paths) {
             try {
               const data = await fetchJson(path);
@@ -3577,7 +3578,15 @@
         return;
       }
       if (scalarKey === 'astronomical_tide_ft') {
-        drawFineWaveHeatGrid(scalarKey, grid, lons, lats, scale, r, 4, 0.62);
+        // Regional tide nodes are sparse at the shore. Paint only supported
+        // tidal cells, then clip their footprint to the projected coastline.
+        if (!waveMaskAlphaCanvas) {
+          ensureWaveMaskImage();
+          if (waveMaskImage === false) document.getElementById('bv-menu-status').textContent = 'Tidal stage unavailable: coastline mask failed';
+          return;
+        }
+        drawRegionalTidePhase(lons, lats);
+        clipCanvasToWaveMask();
         return;
       }
       for (let yi = 0; yi < lats.length - 1; yi++) {
@@ -3701,6 +3710,44 @@
     // clipCanvasToWaveMask() remove land pixels.  Source validity and
     // coastline visibility are intentionally separate: a valid calm-water
     // value of zero is retained, while null/NaN corners are never invented.
+    // Interpolate phase on the unit circle: high tide wraps from 1 to 0.
+    // Do not interpolate heights across stations with different local ranges.
+    function drawRegionalTidePhase(lons, lats) {
+      const n = 40, tile = document.createElement('canvas');
+      tile.width = n * (lons.length-1); tile.height = n * (lats.length-1);
+      const ctx = tile.getContext('2d'), image = ctx.createImageData(tile.width,tile.height);
+      const palette = SCALES.TIDE.map(stop=>hexToRgb(stop[1]));
+      const nodes = lats.map((lat,j)=>lons.map((lon,i)=>{
+        const phase=localTideStage(frameIdx,j,i);
+        return Number.isFinite(phase) ? [Math.cos(phase*2*Math.PI),Math.sin(phase*2*Math.PI)] : null;
+      }));
+      for(let j=0;j<lats.length-1;j++) for(let i=0;i<lons.length-1;i++){
+        const corners=[nodes[j][i],nodes[j][i+1],nodes[j+1][i],nodes[j+1][i+1]];
+        if (!corners.some(Boolean)) continue;
+        for(let y=0;y<n;y++) for(let x=0;x<n;x++){
+          const u=(x+.5)/n, v=(y+.5)/n;
+          const weights=[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v];
+          let a=0,b=0;
+          for(let k=0;k<4;k++) if(corners[k]){a+=weights[k]*corners[k][0];b+=weights[k]*corners[k][1];}
+          if(Math.hypot(a,b)<1e-6)continue;
+          const phase=(Math.atan2(b,a)/(2*Math.PI)+1)%1;
+          const color=palette[Math.floor(phase*palette.length)];
+          image.data.set([...color,158],4*((tile.height-1-j*n-y)*tile.width+i*n+x));
+        }
+      }
+      ctx.putImageData(image,0,0);
+      const pixel=(lon,lat)=>map.getPixelFromCoordinate(ol.proj.fromLonLat([lon,lat],mapProjection));
+      // Draw one projected latitude strip at a time to preserve Mercator alignment.
+      for(let j=0;j<lats.length-1;j++){
+        const tl=pixel(lons[0],lats[j+1]), tr=pixel(lons.at(-1),lats[j+1]), bl=pixel(lons[0],lats[j]);
+        if(!tl||!tr||!bl)continue;
+        streamlineCtx.save();
+        streamlineCtx.transform(tr[0]-tl[0],tr[1]-tl[1],bl[0]-tl[0],bl[1]-tl[1],tl[0],tl[1]);
+        streamlineCtx.drawImage(tile,0,tile.height-(j+1)*n,tile.width,n,0,0,1,1);
+        streamlineCtx.restore();
+      }
+    }
+
     function drawFineWaveHeatGrid(key, grid, lons, lats, scale, range, subdivisions = 4, alpha = 0.62) {
       // All projected map pixels are CSS-pixel coordinates. The backing
       // canvas may be larger on HiDPI/mobile; establish the transform here,
@@ -3849,12 +3896,14 @@
       const dpr = streamlineCanvas.width / Math.max(1, mapEl.clientWidth);
       const b = forecastData?.display_bbox || forecastData?.bbox || [-77, 36, -72, 40];
       const p0 = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[0], b[3]], mapProjection));
-      const p1 = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[2], b[1]], mapProjection));
-      if (!p0 || !p1) return;
+      const right = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[2], b[3]], mapProjection));
+      const bottom = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[0], b[1]], mapProjection));
+      if (!p0 || !right || !bottom) return;
       streamlineCtx.save();
       streamlineCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       streamlineCtx.globalCompositeOperation = 'destination-in';
-      streamlineCtx.drawImage(waveMaskAlphaCanvas, p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]);
+      streamlineCtx.transform(right[0]-p0[0], right[1]-p0[1], bottom[0]-p0[0], bottom[1]-p0[1], p0[0], p0[1]);
+      streamlineCtx.drawImage(waveMaskAlphaCanvas, 0, 0, 1, 1);
       streamlineCtx.restore();
       streamlineCtx.globalCompositeOperation = 'source-over';
     }

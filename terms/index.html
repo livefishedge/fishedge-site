@@ -68,5 +68,12 @@
   </main>
 
   <footer><p>© 2026 FishEdge · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></p></footer>
+  <script>
+    if (location.hostname.endsWith('.pages.dev')) {
+      document.querySelectorAll('a[href^="https://app.fishedge.live/"]').forEach(function (link) {
+        link.href = link.pathname + link.search + link.hash;
+      });
+    }
+  </script>
 </body>
 </html>
