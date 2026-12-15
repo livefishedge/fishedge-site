@@ -1475,11 +1475,11 @@
         <div id="combined-chl-chips" class="day-chips-row" role="group" aria-label="Per-frame selection"></div>
       </div>
       <div id="combined-chl-scan-time" style="font-size:11px;color:#9fb0c3;margin-left:28px;margin-bottom:8px;"></div>
-      <label class="combined-toggle" title="Live Chlorophyll live product using the dashboard's standard CHL grid renderer">
+      <label class="combined-toggle" title="Latest Chlorophyll product using the dashboard's standard CHL grid renderer">
         <input type="checkbox" id="chk-combined-live-chl" checked>
         <span class="box"></span>
         <span class="combined-dot dot-chl-live"></span>
-        <span>Live Chlorophyll</span>
+        <span>Latest Chlorophyll</span>
       </label>
       <div class="combined-product-row">
         <label class="combined-toggle">
@@ -1676,7 +1676,7 @@ const CTO_THERMAL_BUILD = "2026-06-16T11-33Z-v10-zoomfix-v2"; // bumps on each p
 // a thorough check. Eg, the CHL layer shows inconsistent data from
 // the dropdown label; the currents layer shows stable data or time
 // stamp." Bumps on every push that touches combined mode.
-const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18-Live Chlorophyll-live-chl-grid-overlay";
+const CTO_COMBINED_BUILD = "dashboard-v2-2026-12-07T18-Latest Chlorophyll-live-chl-grid-overlay";
 // v4.2: CHL chip multi-select (captain's dashboard). Refactored the
 // composite renderer so chip selection and the hours-window dropdown
 // share one code path; added a UV hours select + rebuild-on-reload so
@@ -3481,7 +3481,7 @@ if (chkChl) chkChl.addEventListener("change", async e => {
   }
 });
 
-// Live Live Chlorophyll is a separate, lazy-loaded raster layer. Its generated
+// Latest Chlorophyll is a separate, lazy-loaded raster layer. Its generated
 // payload uses the existing CHL frame schema (linear mg/m3 + bbox + explicit
 // row/column orientation), and this deliberately reuses makeMobileRasterCanvas
 // so its palette, log range, transparency, and orientation match legacy CHL.
@@ -3507,7 +3507,7 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (liveChlStatus && window._combinedLiveChlMeta) liveChlStatus.textContent = window._combinedLiveChlMeta;
     return;
   }
-  if (liveChlStatus) liveChlStatus.textContent = forceRefresh ? "Checking for a newer Live Chlorophyll scan…" : "Loading latest Live Chlorophyll grid…";
+  if (liveChlStatus) liveChlStatus.textContent = forceRefresh ? "Checking for a newer Latest Chlorophyll scan…" : "Loading latest Latest Chlorophyll grid…";
   try {
     const prefix = REGION_ID === "usec_md" ? "midatlantic" : "south";
     const base = "/dashboard/data/chl-realtime/current/";
@@ -3515,14 +3515,14 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     const metaResponse = await fetch(`${base}${prefix}-latest.json?v=${stamp}`, {cache:"no-store"});
     if (!metaResponse.ok) throw new Error(`metadata HTTP ${metaResponse.status}`);
     const meta = await metaResponse.json();
-    if (!meta.available) throw new Error(meta.note || "No live CHL map is available yet.");
+    if (!meta.available) throw new Error(meta.note || "No Latest Chlorophyll map is available yet.");
     const metaTime = meta.scan_utc.replace(" ", "T") + ":00Z";
     if (window._combinedLiveChlLayer && window._combinedLiveChlData?.time_iso === metaTime && window._combinedLiveChlData?.composite_type === meta.composite_type && window._combinedLiveChlData?.product_mode === mode) {
       const age = Math.max(0, Math.floor((Date.now() - Date.parse(metaTime)) / 60000));
       const incomplete = meta.history_complete === false ? " · history gaps flagged" : "";
       const status = meta.composite_type === "daily"
         ? `Daily composite · age/confidence weighted · ${meta.source_scan_count} scans · latest observation ${meta.scan_local} EST · held until dawn`
-        : `Live Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.last_hour_scan_count} scans${incomplete}`;
+        : `Latest Chlorophyll ${meta.scan_local} EST / ${meta.scan_utc} UTC · ${age} min old · ${meta.last_hour_scan_count} scans${incomplete}`;
       window._combinedLiveChlMeta = status;
       if (liveChlStatus) liveChlStatus.textContent = status;
       return;
@@ -3534,7 +3534,7 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
         !Array.isArray(data.bbox) || !Array.isArray(data.z) ||
         data.ny !== data.z.length || data.nx !== data.z[0]?.length ||
         data.time_iso !== meta.scan_utc.replace(" ", "T") + ":00Z") {
-      throw new Error("Live Chlorophyll grid contract check failed.");
+      throw new Error("Latest Chlorophyll grid contract check failed.");
     }
     const grid = await loadGridForVar("chl", data);
     const canvas = makeMobileRasterCanvas("chl", grid, data);
@@ -3564,9 +3564,9 @@ async function setLiveChlVisibility(visible, forceRefresh = false) {
     if (window._combinedLiveChlLayer) {
       window._combinedLiveChlLayer.setVisible(true);
       if (chkLiveChl) chkLiveChl.checked = true;
-      if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll: showing last good frame (${err.message})`;
+      if (liveChlStatus) liveChlStatus.textContent = `Latest Chlorophyll: showing last good frame (${err.message})`;
     } else {
-      if (liveChlStatus) liveChlStatus.textContent = `Live Chlorophyll unavailable: ${err.message}`;
+      if (liveChlStatus) liveChlStatus.textContent = `Latest Chlorophyll unavailable: ${err.message}`;
       if (chkLiveChl) chkLiveChl.checked = false;
     }
   }
@@ -6670,7 +6670,7 @@ async function renderCombinedMode() {
   const chlScanTimeDiv = document.getElementById("combined-chl-scan-time");
   // The Chlorophyll toggle owns the standard CHL raster. When it is OFF the
   // product must not paint pixels at all, so do not fetch, build, or add the
-  // layer. Live Chlorophyll is a separate layer (zIndex 11) gated by its own
+  // layer. Latest Chlorophyll is a separate layer (zIndex 11) gated by its own
   // toggle — the two rasters must never both paint unless BOTH are checked.
   const chlEnabled = !!chkChl?.checked;
   if (chlEnabled && chlFrames.length) {
@@ -6961,7 +6961,7 @@ async function renderCombinedMode() {
     combinedChlInitPanel();
     combinedChlRenderSelected();
   }
-  // Apply the Live Chlorophyll default once the combined map is ready.
+  // Apply the Latest Chlorophyll default once the combined map is ready.
   if (chkLiveChl?.checked) await setLiveChlVisibility(true);
   console.log("[combined] renderCombinedMode finished successfully");
   console.log("[combined] FINAL state — total layers:", map.getLayers().getLength());

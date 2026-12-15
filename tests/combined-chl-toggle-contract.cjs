@@ -9,8 +9,8 @@ const html = fs.readFileSync('dashboard/index.html', 'utf8');
  * Regression guard for the 2026-12-09 incident: the Chlorophyll toggle was
  * left unchecked by default, but renderCombinedMode() still built and added
  * the standard CHL raster unconditionally (zIndex 10, visible by default).
- * Live Chlorophyll then painted on top (zIndex 11), so BOTH products rendered
- * even though only Live Chlorophyll was checked.
+ * Latest Chlorophyll then painted on top (zIndex 11), so BOTH products rendered
+ * even though only Latest Chlorophyll was checked.
  */
 
 // ── Defaults ────────────────────────────────────────────────────────────────
@@ -20,7 +20,7 @@ assert(
 );
 assert(
   html.includes('<input type="checkbox" id="chk-combined-live-chl" checked>'),
-  'Live Chlorophyll (#chk-combined-live-chl) must default to checked'
+  'Latest Chlorophyll (#chk-combined-live-chl) must default to checked'
 );
 
 // ── The standard CHL raster is gated on its own toggle ──────────────────────
@@ -58,7 +58,7 @@ assert(
   'Live CHL layer must be hidden when its toggle is off'
 );
 assert(
-  html.includes('Live Chlorophyll: showing last good frame'),
+  html.includes('Latest Chlorophyll: showing last good frame'),
   'Live CHL refresh failure must keep the checkbox and the map in agreement'
 );
 
