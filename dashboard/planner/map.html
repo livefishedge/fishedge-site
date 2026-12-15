@@ -1621,6 +1621,10 @@
         if (!modeLayers.has(layer)) continue;
         const dataKey = SCALAR_LAYERS[layer];
         const sourceGrid = layer === 'surface_height' ? slaProduct?.sla : currentFrame[dataKey];
+        if ((layer === 'tide_level' || layer === 'tide_range') && !hasTidalSupport(lon,lat)) {
+          rows.push(`<div><b>${LAYER_LABELS[layer]}</b> · outside tidal coverage</div>`);
+          continue;
+        }
         const tide = layer === 'tide_level' ? tideReadoutAtPoint(lon, lat) : null;
         let value = tide ? tide.value : sampleGridAtPoint(sourceGrid, lat, lon, layer === 'tide_range' ? false : true,
           layer === 'surface_height' ? slaProduct : null);
@@ -3085,10 +3089,34 @@
       else stopParticleAnimation();
       if (anyWaveMotionRequested()) startWavePacketAnimation();
       else stopWavePacketAnimation();
+      // Clip only the range overlay, never unrelated warnings on tideCanvas.
+      if (layerVisibility.tide_range) {
+        ensureWaveMaskImage();
+        if (waveMaskAlphaCanvas) {
+          drawTidalContours();
+          clipRangeToTidalFootprint();
+        }
+      }
       drawSteepnessWarnings();
-      // Co-range overlay is independent of the selected base product.
-      drawTidalContours();
       overlayPaintedView = captureMapView();
+    }
+
+    // The native contours can extend past the regional domain and across
+    // masked shore pixels. Use identical projected support even in range-only mode.
+    const tidalFootprint = document.createElement('canvas');
+    function clipRangeToTidalFootprint() {
+      const mask = tidalFootprint;
+      mask.width = tideCanvas.width; mask.height = tideCanvas.height;
+      const ctx = mask.getContext('2d');
+      const dpr = mask.width / Math.max(1, mapEl.clientWidth);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      drawRegionalTidePhase(forecastData.lons, forecastData.lats, ctx, true);
+      clipCanvasToWaveMask(ctx);
+      tideCtx.save();
+      tideCtx.setTransform(1,0,0,1,0,0);
+      tideCtx.globalCompositeOperation = 'destination-in';
+      tideCtx.drawImage(mask,0,0);
+      tideCtx.restore();
     }
 
     function drawTidalContours() {
@@ -3656,6 +3684,14 @@
       if (x < 0 || y < 0 || x >= waveMaskAlphaCanvas.width || y >= waveMaskAlphaCanvas.height) return false;
       return waveMaskData[(y * waveMaskAlphaCanvas.width + x) * 4 + 3] >= 128;
     }
+    function hasTidalSupport(lon, lat) {
+      const {lons,lats}=forecastData;
+      if (!waveMaskAlphaCanvas || lon<lons[0] || lon>lons.at(-1) || lat<lats[0] || lat>lats.at(-1) || !isCoastWaterPoint(lon,lat)) return false;
+      const [i,j]=sourceCellIndexAt(lon,lat);
+      const range=forecastData.tide_range_ft || currentFrame.tide_range_ft;
+      return [[j,i],[j,i+1],[j+1,i],[j+1,i+1]].some(([y,x])=>
+        (!range || Number.isFinite(range[y]?.[x])) && Number.isFinite(localTideStage(frameIdx,y,x)));
+    }
     function tidalWaterAt(lon, lat) {
       const cell = sourceCellIndexAt(lon, lat);
       if (!cell || !currentFrame?.astronomical_tide_ft) return false;
@@ -3712,12 +3748,14 @@
     // value of zero is retained, while null/NaN corners are never invented.
     // Interpolate phase on the unit circle: high tide wraps from 1 to 0.
     // Do not interpolate heights across stations with different local ranges.
-    function drawRegionalTidePhase(lons, lats) {
+    function drawRegionalTidePhase(lons, lats, output = streamlineCtx, maskOnly = false) {
       const n = 40, tile = document.createElement('canvas');
       tile.width = n * (lons.length-1); tile.height = n * (lats.length-1);
       const ctx = tile.getContext('2d'), image = ctx.createImageData(tile.width,tile.height);
       const palette = SCALES.TIDE.map(stop=>hexToRgb(stop[1]));
+      const range = forecastData.tide_range_ft || currentFrame.tide_range_ft;
       const nodes = lats.map((lat,j)=>lons.map((lon,i)=>{
+        if (range && !Number.isFinite(range[j]?.[i])) return null;
         const phase=localTideStage(frameIdx,j,i);
         return Number.isFinite(phase) ? [Math.cos(phase*2*Math.PI),Math.sin(phase*2*Math.PI)] : null;
       }));
@@ -3732,7 +3770,7 @@
           if(Math.hypot(a,b)<1e-6)continue;
           const phase=(Math.atan2(b,a)/(2*Math.PI)+1)%1;
           const color=palette[Math.floor(phase*palette.length)];
-          image.data.set([...color,158],4*((tile.height-1-j*n-y)*tile.width+i*n+x));
+          image.data.set([...color,maskOnly ? 255 : 158],4*((tile.height-1-j*n-y)*tile.width+i*n+x));
         }
       }
       ctx.putImageData(image,0,0);
@@ -3741,10 +3779,10 @@
       for(let j=0;j<lats.length-1;j++){
         const tl=pixel(lons[0],lats[j+1]), tr=pixel(lons.at(-1),lats[j+1]), bl=pixel(lons[0],lats[j]);
         if(!tl||!tr||!bl)continue;
-        streamlineCtx.save();
-        streamlineCtx.transform(tr[0]-tl[0],tr[1]-tl[1],bl[0]-tl[0],bl[1]-tl[1],tl[0],tl[1]);
-        streamlineCtx.drawImage(tile,0,tile.height-(j+1)*n,tile.width,n,0,0,1,1);
-        streamlineCtx.restore();
+        output.save();
+        output.transform(tr[0]-tl[0],tr[1]-tl[1],bl[0]-tl[0],bl[1]-tl[1],tl[0],tl[1]);
+        output.drawImage(tile,0,tile.height-(j+1)*n,tile.width,n,0,0,1,1);
+        output.restore();
       }
     }
 
@@ -3891,21 +3929,21 @@
       waveMaskImage.onerror = () => { waveMaskImage = false; };
       waveMaskImage.src = WAVE_MASK_URL;
     }
-    function clipCanvasToWaveMask() {
+    function clipCanvasToWaveMask(output = streamlineCtx) {
       if (!waveMaskAlphaCanvas) return;
-      const dpr = streamlineCanvas.width / Math.max(1, mapEl.clientWidth);
+      const dpr = output.canvas.width / Math.max(1, mapEl.clientWidth);
       const b = forecastData?.display_bbox || forecastData?.bbox || [-77, 36, -72, 40];
       const p0 = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[0], b[3]], mapProjection));
       const right = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[2], b[3]], mapProjection));
       const bottom = map.getPixelFromCoordinate(ol.proj.fromLonLat([b[0], b[1]], mapProjection));
       if (!p0 || !right || !bottom) return;
-      streamlineCtx.save();
-      streamlineCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      streamlineCtx.globalCompositeOperation = 'destination-in';
-      streamlineCtx.transform(right[0]-p0[0], right[1]-p0[1], bottom[0]-p0[0], bottom[1]-p0[1], p0[0], p0[1]);
-      streamlineCtx.drawImage(waveMaskAlphaCanvas, 0, 0, 1, 1);
-      streamlineCtx.restore();
-      streamlineCtx.globalCompositeOperation = 'source-over';
+      output.save();
+      output.setTransform(dpr, 0, 0, dpr, 0, 0);
+      output.globalCompositeOperation = 'destination-in';
+      output.transform(right[0]-p0[0], right[1]-p0[1], bottom[0]-p0[0], bottom[1]-p0[1], p0[0], p0[1]);
+      output.drawImage(waveMaskAlphaCanvas, 0, 0, 1, 1);
+      output.restore();
+      output.globalCompositeOperation = 'source-over';
     }
     function clipTileToWaveMask(ctx, toX, toY) {
       if (!waveMaskAlphaCanvas) return;
