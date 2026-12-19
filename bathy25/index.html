@@ -1,0 +1,19 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset=utf-8><title>FishEdge • Depth lab</title><link rel=stylesheet href="leaflet.css">
+<style>body{margin:0;background:#081421;color:white;font:14px system-ui}#map{position:absolute;inset:0;background:#0a1726}section{position:absolute;z-index:999;background:#091826ee;padding:14px;border:1px solid #39526a;border-radius:12px;left:12px;bottom:24px;max-width:calc(100vw - 54px)}strong{font-size:18px}small{color:#a1bed4}button{background:#184059;color:white;border:0;border-radius:6px;padding:9px;margin-top:9px}#info{margin:7px 0;color:#88efd5}.bar{height:5px;background:linear-gradient(90deg,#8aeedc,#051955);margin:6px 0}</style>
+<div id=map></div><section><small>FISHEDGE　/　MID-ATLANTIC　 •　 DEV</small><br><strong>25 m bathymetry</strong><div id=info>Tap the map to inspect depth</div><div class=bar></div><small>Shallow → deep　·　Dark background = no data</small><br>
+<button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>NOAA BlueTopo · NAVD88 · Not for navigation</small></section>
+<script src="leaflet.js"></script><script type=module>
+import {bathymetry} from './depth.js';
+const $=id=>document.getElementById(id), start=performance.now(),load=await bathymetry('.');
+const m=window.map25=L.map('map',{minZoom:7,maxZoom:13,zoomAnimation:false,fadeAnimation:false,maxBounds:[[33,-81],[43,-67]]}).setView([38.3,-74.3],8);
+const layer=window.depth25=new (L.GridLayer.extend({createTile(c,done){
+ const el=document.createElement('div'), ac=el.ac=new AbortController();
+ load(c.z-1,c.x,c.y,ac.signal).then(t=>{if(ac.signal.aborted)return;if(t){el.append(t.canvas);el.read=t.at}done(null,el)}).catch(e=>{if(!ac.signal.aborted)done(e,el)});return el
+}}))({tileSize:512,keepBuffer:0,noWrap:true,updateWhenIdle:true});
+let t=start,errors=0;
+layer.on('tileunload',e=>e.tile.ac.abort()).on('tileerror',()=>errors++).on('loading',()=>{$('status').textContent='Loading…'}).on('load',()=>{const s='Z'+(m.getZoom()-1)+' · '+document.querySelectorAll('.leaflet-tile canvas').length+' depth tiles · '+Math.round(performance.now()-t)+' ms · '+errors+' errors';$('status').textContent=s;console.info(s)}).addTo(m);
+m.on('movestart',()=>{t=performance.now();$('info').textContent='Tap the map to inspect depth'});
+m.on('click',e=>{const p=m.project(e.latlng),x=Math.floor(p.x/512),y=Math.floor(p.y/512),d=layer._tiles[[x,y,m.getZoom()].join(':')]?.el.read?.(p.x-x*512,p.y-y*512);$('info').textContent=!m.hasLayer(layer)?'Depth hidden':d?d.depthM.toFixed(1)+' m · '+d.support+(d.overview?' · overview':''):'No data'});
+$('all').onclick=()=>m.setView([38,-74],7);$('shelf').onclick=()=>m.setView([38.25,-74.65],10);$('detail').onclick=()=>m.setView([38.25,-74.65],13);
+$('toggle').onclick=()=>{t=performance.now();if(m.hasLayer(layer)){layer.remove();$('status').textContent='Layer off';$('info').textContent='Depth hidden';$('toggle').textContent='Show depth'}else{layer.addTo(m);$('toggle').textContent='Hide depth';$('info').textContent='Tap the map to inspect depth'}};
+</script>
