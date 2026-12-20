@@ -3,7 +3,7 @@
 <div id=map></div><section><small>FISHEDGE　/　MID-ATLANTIC　 •　 DEV</small><br><strong>Mid-Atlantic depth</strong><div id=info>Tap the map to inspect depth</div><div class=bar></div><small>Shallow → deep　·　Dark background = no data</small><br>
 <button id=hudson>Hudson</button> <button id=wash>Wash.–Accomac</button> <button id=keller>Keller</button> <button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>15–50 m grids + NOAA ETOPO 15″ (~400 m)<br>Separate vertical references · No blending<br>Not for navigation · <a style="color:#ffd381" href="canyons.html">Earlier USGS comparison</a></small></section>
 <script src="leaflet.js"></script><script type=module>
-import {bathymetry} from './depth.js?v=seam2';
+import {bathymetry} from './depth.js?v=relief1';
 const $=id=>document.getElementById(id), start=performance.now(),[base,extra,cruises,regionalGrid]=await Promise.all([bathymetry('.'),bathymetry('./usgs'),bathymetry('./cruises'),bathymetry('./context')]);
 async function load(z,x,y,signal){
  const [a,u,c,bg]=await Promise.all([base(z,x,y,signal),extra(z,x,y,signal),cruises(z,x,y,signal),contextTile(z,x,y,signal)]); return overlay(overlay(overlay(a,u),c),bg);}

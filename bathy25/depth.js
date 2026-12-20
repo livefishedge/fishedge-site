@@ -24,6 +24,12 @@ export async function bathymetry(base, signal) {
    for(let ch=0;ch<3;ch++)a[j+ch]=Math.floor(colors[k-1][ch]*(1-f)+colors[k][ch]*f);
    a[j+3]=255;
   }
+  // Shade RGB only. Never differentiate coarse context or across survey IDs.
+  if(!/\/context\/?$/.test(base)){
+   const lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**z)));
+   const metres=40075016.686*Math.cos(lat)/(meta.size*2**z);
+   relief(a,q,kind,meta.size,metres,!!meta.transition);
+  }
   ctx.putImageData(img,0,0);
   return {canvas:c,at(u,v){
    if(u<0||v<0||u>=c.width||v>=c.height)return null;
@@ -31,4 +37,27 @@ export async function bathymetry(base, signal) {
    return kind[i]?{depthM:(q[i]-2048)/10,support:meta.B[kind[i]],overview:z<12}:null;
   }};
  };
+}
+
+// Separable five-tap slope estimate. One-sided windows at tile boundaries
+// keep the shading continuous on a plane without loading adjacent tiles.
+function relief(rgba,q,kind,n,metres,blue){
+ const smooth=new Float32Array(q.length),dx=new Float32Array(q.length);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=y*n+x,k=kind[i];
+  if(!k||(blue&&k===3))continue;
+  const j=y*n+Math.max(2,Math.min(n-3,x));
+  if(kind[j-2]!==k||kind[j-1]!==k||kind[j]!==k||kind[j+1]!==k||kind[j+2]!==k)continue;
+  smooth[i]=(q[j-2]+4*q[j-1]+6*q[j]+4*q[j+1]+q[j+2])/16;
+  dx[i]=(q[j+2]-q[j-2]+2*(q[j+1]-q[j-1]))/8;
+ }
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=y*n+x,j=Math.max(2,Math.min(n-3,y))*n+x,k=kind[i];
+  if(!smooth[i]||!smooth[j-2*n]||!smooth[j-n]||!smooth[j]||!smooth[j+n]||!smooth[j+2*n])continue;
+  if(kind[j-2*n]!==k||kind[j-n]!==k||kind[j]!==k||kind[j+n]!==k||kind[j+2*n]!==k)continue;
+  const east=(dx[j-2*n]+4*dx[j-n]+6*dx[j]+4*dx[j+n]+dx[j+2*n])/16;
+  const south=(smooth[j+2*n]-smooth[j-2*n]+2*(smooth[j+n]-smooth[j-n]))/8;
+  const light=Math.max(-.56,Math.min(.58,1.4*(.85*east+.53*south)/(10*metres)));
+  for(let c=i*4;c<i*4+3;c++)rgba[c]=rgba[c]*(1+light)+48*Math.max(0,light);
+ }
 }
