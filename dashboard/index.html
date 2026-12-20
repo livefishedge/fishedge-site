@@ -1153,7 +1153,13 @@
   </style>
 
 <!-- locate-me cache-buster: 20260806 (force CDN revalidate after 47412bc01e stuck) -->
-</head>
+<style>
+.depth-options{padding:2px 0 4px 12px;color:#c2d9ea;font-size:12px}
+.depth-options>div{display:flex;gap:10px;align-items:center}
+.depth-options label,#menu-panel .depth-options label{display:flex;flex-direction:row;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;min-height:32px;font-size:12px;font-weight:600}
+.depth-options input,#menu-panel .depth-options input{display:block;width:15px;height:15px;padding:0;margin:0;accent-color:#208bb8}
+.depth-options label:has(input:disabled){opacity:.5}
+</style></head>
 <body>
 <!-- host for fishedge-locate-me button (rendered by /locate-me.js) -->
 <div id="fishedge-locate-host" style="position:fixed;top:8px;right:8px;z-index:1100;"></div>
@@ -1581,7 +1587,7 @@
         </label>
         <button id="combined-bathy-unit-toggle" class="combined-unit-button" type="button">fathom</button>
       </div>
-      <label class="combined-toggle" style="margin-left:18px;display:none"><input type="checkbox" id="high-resolution"><span class="box"></span><span>High Resolution</span></label>
+<div class="depth-options" id="cap-depth-options"><div><label><input type="checkbox" id="cap-depth-regular" checked>Regular</label><label><input type="checkbox" id="high-resolution" >High Resolution</label></div><label><input type="checkbox" id="cap-depth-contour" checked>Contour</label></div>
       <div id="high-key" hidden style="font-size:11px;padding:5px">Depth (m) · 15–50 m grids + coarse ETOPO
       <div style="height:7px;background:linear-gradient(90deg,#b7f6db,#47d1c6,#189bb7,#255e9a,#413c80,#2e2051,#140e30)"></div>
       <div style="display:flex;justify-content:space-between"><span>0</span><span>25</span><span>60</span><span>150</span><span>500</span><span>1500</span><span>5000</span></div>Mixed datums · Not for navigation</div>
@@ -1619,7 +1625,7 @@
         <option value="bathy">Bathymetry</option>
         </select>
       </label>
-      <label style="display:none;flex-direction:row;align-items:center;gap:8px;padding:8px 0"><input type="checkbox" id="bathy-high-resolution" style="width:16px;height:16px;accent-color:#36c6c0">High Resolution</label>
+<div id="tab-depth-panel" style="display:none"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="tab-bathy" checked style="width:16px;height:16px">Bathymetry</label><div class="depth-options" id="tab-depth-options"><div><label><input type="checkbox" id="tab-depth-regular" checked>Regular</label><label><input type="checkbox" id="bathy-high-resolution" >High Resolution</label></div><label><input type="checkbox" id="tab-depth-contour" checked>Contour</label></div></div>
       <div id="thermal-front-controls">
         <label id="thermal-day-row">Day
           <select id="thermal-day-select"></select>
@@ -1672,7 +1678,7 @@
     </div>
 
 
-<script src="high-resolution.js?v=20261220b"></script>
+<script src="high-resolution.js?v=20261220c"></script>
 <script>
 /* ========================= CONFIG ========================= */
 const CTO_TEST_LABEL = "hello pages rebuild"; // 2026-08-13 zero-label overlay verification
@@ -2837,6 +2843,7 @@ function renderDesktopReadout(lon, lat, pixel) {
   const gridInfo = desktopMapState.currentGridInfo;
   const dataObj = desktopMapState.currentDataObj;
   const base = formatReadoutCoords(lon, lat);
+  if(currentVar==="bathy" && !tabDepth.master.checked){setReadout(base);return;}
   if(currentVar==="bathy" && tabHigh.checked){
     const depth=highSample(desktopMapState.map,ol.proj.fromLonLat([lon,lat]));
     if(depth){setReadout(base+", "+depth);return;}
@@ -3698,12 +3705,6 @@ if (chkUv) chkUv.addEventListener("change", async e => {
   }
 });
 
-if (chkBathy) chkBathy.addEventListener("change", e => {
-  if (window._combinedBathyLayer) window._combinedBathyLayer.setVisible(e.target.checked);
-  if (window._combinedSurveyBathyLayer) window._combinedSurveyBathyLayer.setVisible(e.target.checked);
-  const legend = document.getElementById("combined-bathy-legend");
-  if (legend) legend.style.display = e.target.checked ? "" : "none";
-});
 // Loran-C GRI 9960 TD grid (navigation reference; usec_md only). Toggled
 // via the antenna icon in #captain-tools — not a checkbox in the layer
 // list per Mike's UI request (2026-08-17).
@@ -5852,6 +5853,7 @@ async function ensureDesktopBathyContourLayer(map, bathyData, gridInfo) {
     ny: bathyData.yAxis.length
   };
   window._bathyData = bd;
+  desktopMapState.depthGrid=bd;
   window._bathyLayer = layer;
 
   // Update contours for current viewport
@@ -6121,6 +6123,7 @@ async function ensureMobileBathyContourLayer(map, bathyData /*, gridInfo */) {
     nx: bathyData.xAxis.length,
     ny: bathyData.yAxis.length
   };
+  mobileMapState.depthGrid=bd;
   // updateBathyContours now takes explicit (bd, layer) and transforms the
   // 3857 viewport extent to 4326 before comparing against bd.yAxis — this
   // is the same fix the combined view already had.
@@ -6234,6 +6237,7 @@ function renderMobileReadout(lon, lat) {
 function renderMobileReadoutFromLonLat(lon, lat, pixel) {
   if (!isFinite(lon) || !isFinite(lat)) return;
   const base = formatReadoutCoords(lon, lat);
+  if(currentVar==="bathy" && !tabDepth.master.checked){setReadout(base);return;}
   if(currentVar==="bathy" && tabHigh.checked){
     const depth=highSample(mobileMapState.map,ol.proj.fromLonLat([lon,lat]));
     if(depth){setReadout(base+", "+depth);return;}
@@ -8440,6 +8444,7 @@ async function renderMobileFrame(frameMeta) {
   //  Previously raised: ReferenceError: Can't find variable: url.)
   if (mobileMapState.imageLayer) {
     mobileMapState.imageLayer.setSource(source);
+    mobileMapState.imageLayer.setVisible(true);
   } else {
     mobileMapState.imageLayer = new ol.layer.Image({ source, zIndex: 10 });
     map.addLayer(mobileMapState.imageLayer);

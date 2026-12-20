@@ -31,35 +31,55 @@ function createHighLayer(){
  const layer=new ol.layer.Tile({source,zIndex:14,extent:ol.proj.transformExtent([-76.5,35.5,-71.5,40.5],'EPSG:4326','EPSG:3857')});
  layer.samples=samples;return layer;
 }
-function syncHigh(map=window._combinedMap){
- const md=REGION_ID==='usec_md';
- highBox.parentElement.style.display=md?'':'none';
- const on=md&&highBox.checked&&chkBathy.checked;
- document.getElementById('high-key').hidden=!on;
- if(!map)return;
+const tabHigh=document.getElementById('bathy-high-resolution');
+function depthControls(prefix,masterId,high,sync){
+ const master=document.getElementById(masterId), regular=document.getElementById(prefix+'-regular'), contour=document.getElementById(prefix+'-contour');
+ function choose(useHigh){
+  high.checked=useHigh;
+  regular.checked=!useHigh;
+  sync();
+ }
+ high.onchange=()=>choose(high.checked);
+ regular.onchange=()=>choose(!regular.checked);
+ master.onchange=contour.onchange=()=>sync();
+ return {master,contour,update(){
+  const md=REGION_ID==='usec_md';
+  if(!md){high.checked=false;regular.checked=true}
+  high.disabled=!md||!master.checked;
+  regular.disabled=!md||!master.checked;
+  contour.disabled=!master.checked;
+  return master.checked&&md&&high.checked;
+ }};
+}
+const capDepth=depthControls('cap-depth','chk-combined-bathy',highBox,()=>syncHigh());
+const tabDepth=depthControls('tab-depth','tab-bathy',tabHigh,syncTabHigh);
+function showDepthTiles(map,on){
  let layer=highLayers.get(map);
  if(on&&!layer){layer=createHighLayer();highLayers.set(map,layer);map.addLayer(layer)}
  layer?.setVisible(on);
- window._combinedSurveyBathyLayer?.setVisible(chkBathy.checked&&!on);
- window._combinedBathyLayer?.setVisible(chkBathy.checked);
- document.getElementById('combined-bathy-legend').style.display=!chkBathy.checked?'none':'';
- document.getElementById('combined-bathy-unit-toggle').style.display='';
 }
-highBox.onchange=()=>{if(highBox.checked)chkBathy.checked=true;syncHigh()};
-document.getElementById('chk-combined-bathy').addEventListener('change',()=>queueMicrotask(()=>syncHigh()));
-
-const tabHigh=document.getElementById('bathy-high-resolution');
+function syncHigh(map=window._combinedMap){
+ const on=capDepth.update(), lines=capDepth.master.checked&&capDepth.contour.checked;
+ document.getElementById('high-key').hidden=!on;
+ document.getElementById('combined-bathy-legend').style.display=lines?'':'none';
+ if(!map)return;
+ showDepthTiles(map,on);
+ window._combinedSurveyBathyLayer?.setVisible(capDepth.master.checked&&!on);
+ window._combinedBathyLayer?.setVisible(lines);
+ if(lines&&window._bathyData) scheduleCombinedBathyContourUpdate(map);
+}
 function syncTabHigh(){
- const active=currentVar==='bathy'&&REGION_ID==='usec_md';
- tabHigh.parentElement.style.display=active?'flex':'none';
- const on=active&&tabHigh.checked;
+ const active=currentVar==='bathy';
+ document.getElementById('tab-depth-panel').style.display=active?'block':'none';
+ const on=active&&tabDepth.update(), enabled=active&&tabDepth.master.checked;
  for(const state of [desktopMapState,mobileMapState]){
   const map=state.map;
   if(!map)continue;
-  let layer=highLayers.get(map);
-  if(on&&!layer){layer=createHighLayer();highLayers.set(map,layer);map.addLayer(layer)}
-  layer?.setVisible(on);
-  state.surveyBathyLayer?.setVisible(currentVar==='bathy'&&!on);
+  showDepthTiles(map,on);
+  if(active)state.imageLayer?.setVisible(enabled&&!on);
+  state.surveyBathyLayer?.setVisible(enabled&&!on);
+  const lines=enabled&&tabDepth.contour.checked;
+  state.bathyContourLayer?.setVisible(lines);
+  if(lines&&state.bathyContourLayer&&state.depthGrid?.depth) scheduleBathyContourUpdate(state,map,state.depthGrid,state.bathyContourLayer);
  }
 }
-tabHigh.onchange=syncTabHigh;
