@@ -8,7 +8,7 @@ function highSample(map,coord){
  const tile=grid.getTileCoordForCoordAndZ(coord,z), [l,,,t]=grid.getTileCoordExtent(tile);
  const size=grid.getResolution(z);
  const sample=layer.samples.get(tile.join('/'))?.((coord[0]-l)/size,(t-coord[1])/size);
- return sample?sample.depthM.toFixed(1)+' m · '+sample.support:'';
+ return sample?formatDepth(sample.depthM):'';
 }
 function createHighLayer(){
  depthSources??=import('/bathy25/depth.js?v=plate1').then(({bathymetry})=>Promise.all(['','/usgs','/cruises','/context'].map(s=>bathymetry('/bathy25'+s))));
@@ -41,9 +41,25 @@ function syncHigh(map=window._combinedMap){
  if(on&&!layer){layer=createHighLayer();highLayers.set(map,layer);map.addLayer(layer)}
  layer?.setVisible(on);
  window._combinedSurveyBathyLayer?.setVisible(chkBathy.checked&&!on);
- window._combinedBathyLayer?.setVisible(chkBathy.checked&&!on);
- document.getElementById('combined-bathy-legend').style.display=on||!chkBathy.checked?'none':'';
- document.getElementById('combined-bathy-unit-toggle').style.display=on?'none':'';
+ window._combinedBathyLayer?.setVisible(chkBathy.checked);
+ document.getElementById('combined-bathy-legend').style.display=!chkBathy.checked?'none':'';
+ document.getElementById('combined-bathy-unit-toggle').style.display='';
 }
 highBox.onchange=()=>{if(highBox.checked)chkBathy.checked=true;syncHigh()};
 document.getElementById('chk-combined-bathy').addEventListener('change',()=>queueMicrotask(()=>syncHigh()));
+
+const tabHigh=document.getElementById('bathy-high-resolution');
+function syncTabHigh(){
+ const active=currentVar==='bathy'&&REGION_ID==='usec_md';
+ tabHigh.parentElement.style.display=active?'flex':'none';
+ const on=active&&tabHigh.checked;
+ for(const state of [desktopMapState,mobileMapState]){
+  const map=state.map;
+  if(!map)continue;
+  let layer=highLayers.get(map);
+  if(on&&!layer){layer=createHighLayer();highLayers.set(map,layer);map.addLayer(layer)}
+  layer?.setVisible(on);
+  state.surveyBathyLayer?.setVisible(currentVar==='bathy'&&!on);
+ }
+}
+tabHigh.onchange=syncTabHigh;

@@ -1619,6 +1619,7 @@
         <option value="bathy">Bathymetry</option>
         </select>
       </label>
+      <label style="display:none;flex-direction:row;align-items:center;gap:8px;padding:8px 0"><input type="checkbox" id="bathy-high-resolution" style="width:16px;height:16px;accent-color:#36c6c0">High Resolution</label>
       <div id="thermal-front-controls">
         <label id="thermal-day-row">Day
           <select id="thermal-day-select"></select>
@@ -1671,7 +1672,7 @@
     </div>
 
 
-<script src="high-resolution.js?v=20261220a"></script>
+<script src="high-resolution.js?v=20261220b"></script>
 <script>
 /* ========================= CONFIG ========================= */
 const CTO_TEST_LABEL = "hello pages rebuild"; // 2026-08-13 zero-label overlay verification
@@ -2836,6 +2837,10 @@ function renderDesktopReadout(lon, lat, pixel) {
   const gridInfo = desktopMapState.currentGridInfo;
   const dataObj = desktopMapState.currentDataObj;
   const base = formatReadoutCoords(lon, lat);
+  if(currentVar==="bathy" && tabHigh.checked){
+    const depth=highSample(desktopMapState.map,ol.proj.fromLonLat([lon,lat]));
+    if(depth){setReadout(base+", "+depth);return;}
+  }
   if (currentVar === "uv") {
     setReadout(formatUvReadout(base, gridInfo, dataObj, lon, lat, desktopMapState.map, pixel));
     return;
@@ -3036,6 +3041,7 @@ async function renderDesktopFrame(frameMeta) {
   if (currentVar === "bathy") {
     ensureDesktopSurveyBathyLayer(map);
     await ensureDesktopBathyContourLayer(map, dataObj, gridInfo);
+    syncTabHigh();
   } else {
     if (desktopMapState.bathyContourLayer) desktopMapState.bathyContourLayer.setVisible(false);
     if (desktopMapState.surveyBathyLayer) desktopMapState.surveyBathyLayer.setVisible(false);
@@ -6228,6 +6234,10 @@ function renderMobileReadout(lon, lat) {
 function renderMobileReadoutFromLonLat(lon, lat, pixel) {
   if (!isFinite(lon) || !isFinite(lat)) return;
   const base = formatReadoutCoords(lon, lat);
+  if(currentVar==="bathy" && tabHigh.checked){
+    const depth=highSample(mobileMapState.map,ol.proj.fromLonLat([lon,lat]));
+    if(depth){setReadout(base+", "+depth);return;}
+  }
   if (currentVar === "uv") {
     setReadout(formatUvReadout(base, mobileMapState.currentGridInfo, mobileMapState.currentDataObj, lon, lat, mobileMapState.map, pixel));
     return;
@@ -8457,6 +8467,7 @@ async function renderMobileFrame(frameMeta) {
     await ensureMobileBathyContourLayer(map, dataObj, gridInfo);
     if (mobileMapState.bathyContourLayer) mobileMapState.bathyContourLayer.setVisible(true);
   }
+  syncTabHigh();
   installMobileReadoutOnce(map);
   installCaptainToolHandler(map);
   map.updateSize();
@@ -8709,6 +8720,7 @@ function syncArrowLegend() {
 }
 
 function syncTimeControls() {
+  syncTabHigh();
   const isBathy = (currentVar === "bathy");
   const navBar = document.getElementById("nav-bar");
   if (navBar) navBar.style.display = isBathy ? "none" : "flex";
