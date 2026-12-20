@@ -3,7 +3,7 @@
 <div id=map></div><section><small>FISHEDGE　/　MID-ATLANTIC　 •　 DEV</small><br><strong>Mid-Atlantic depth</strong><div id=info>Tap the map to inspect depth</div><div class=bar></div><small>Shallow → deep　·　Dark background = no data</small><br>
 <button id=hudson>Hudson</button> <button id=wash>Wash.–Accomac</button> <button id=keller>Keller</button> <button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>15–50 m grids + NOAA ETOPO 15″ (~400 m)<br>Separate vertical references · No blending<br>Not for navigation · <a style="color:#ffd381" href="canyons.html">Earlier USGS comparison</a></small></section>
 <script src="leaflet.js"></script><script type=module>
-import {bathymetry} from './depth.js';
+import {bathymetry} from './depth.js?v=seam1';
 const $=id=>document.getElementById(id), start=performance.now(),[base,extra,cruises,regionalGrid]=await Promise.all([bathymetry('.'),bathymetry('./usgs'),bathymetry('./cruises'),bathymetry('./context')]);
 async function load(z,x,y,signal){
  const [a,u,c,bg]=await Promise.all([base(z,x,y,signal),extra(z,x,y,signal),cruises(z,x,y,signal),contextTile(z,x,y,signal)]); return overlay(overlay(overlay(a,u),c),bg);}
@@ -35,7 +35,7 @@ const layer=window.depth25=new (L.GridLayer.extend({createTile(c,done){
 let t=start,errors=0;
 layer.on('tileunload',e=>e.tile.ac.abort()).on('tileerror',()=>errors++).on('loading',()=>{$('status').textContent='Loading…'}).on('load',()=>{const s='Z'+(m.getZoom()-1)+' · '+document.querySelectorAll('.leaflet-tile canvas').length+' depth tiles · '+Math.round(performance.now()-t)+' ms · '+errors+' errors';$('status').textContent=s;console.info(s)}).addTo(m);
 m.on('movestart',()=>{t=performance.now();$('info').textContent='Tap the map to inspect depth'});
-m.on('click',e=>{const p=m.project(e.latlng),x=Math.floor(p.x/512),y=Math.floor(p.y/512),d=layer._tiles[[x,y,m.getZoom()].join(':')]?.el.read?.(p.x-x*512,p.y-y*512);$('info').textContent=!m.hasLayer(layer)?'Depth hidden':d?d.depthM.toFixed(d.support.includes('ETOPO')?0:1)+' m · '+d.support+(d.overview?' · overview':''):'No data'});
+m.on('click',e=>{const p=m.project(e.latlng),x=Math.floor(p.x/512),y=Math.floor(p.y/512),d=layer._tiles[[x,y,m.getZoom()].join(':')]?.el.read?.(p.x-x*512,p.y-y*512);$('info').textContent=!m.hasLayer(layer)?'Depth hidden':d?d.depthM.toFixed(d.support.startsWith('NOAA ETOPO')?0:1)+' m · '+d.support+(d.overview?' · overview':''):'No data'});
 $('hudson').onclick=()=>m.setView([39.47,-72.28],11);$('wash').onclick=()=>m.setView([37.68,-74.15],11);$('keller').onclick=()=>m.setView([35.625,-74.817],13);$('all').onclick=()=>m.setView([38,-74],7);$('shelf').onclick=()=>m.setView([38.25,-74.65],10);$('detail').onclick=()=>m.setView([38.25,-74.65],13);
 $('toggle').onclick=()=>{t=performance.now();if(m.hasLayer(layer)){layer.remove();$('status').textContent='Layer off';$('info').textContent='Depth hidden';$('toggle').textContent='Show depth'}else{layer.addTo(m);$('toggle').textContent='Hide depth';$('info').textContent='Tap the map to inspect depth'}};
 </script>
