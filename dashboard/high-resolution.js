@@ -34,13 +34,7 @@ function createHighLayer(){
 const tabHigh=document.getElementById('bathy-high-resolution');
 function depthControls(prefix,masterId,high,sync){
  const master=document.getElementById(masterId), regular=document.getElementById(prefix+'-regular'), contour=document.getElementById(prefix+'-contour');
- function choose(useHigh){
-  high.checked=useHigh;
-  regular.checked=!useHigh;
-  sync();
- }
- high.onchange=()=>choose(high.checked);
- regular.onchange=()=>choose(!regular.checked);
+ high.onchange=regular.onchange=()=>sync();
  master.onchange=contour.onchange=()=>sync();
  return {master,contour,update(){
   const md=REGION_ID==='usec_md';

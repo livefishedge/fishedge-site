@@ -1587,7 +1587,7 @@
         </label>
         <button id="combined-bathy-unit-toggle" class="combined-unit-button" type="button">fathom</button>
       </div>
-<div class="depth-options" id="cap-depth-options"><div><label><input type="checkbox" id="cap-depth-regular" checked>Regular</label><label><input type="checkbox" id="high-resolution" >High Resolution</label></div><label><input type="checkbox" id="cap-depth-contour" checked>Contour</label></div>
+<div class="depth-options" id="cap-depth-options"><div><label><input type="radio" name="cap-depth-mode" id="cap-depth-regular" checked>Regular</label><label><input type="radio" name="cap-depth-mode" id="high-resolution" >High Resolution</label></div><label><input type="checkbox" id="cap-depth-contour" checked>Contour</label></div>
       <div id="high-key" hidden style="font-size:11px;padding:5px">Depth (m) · 15–50 m grids + coarse ETOPO
       <div style="height:7px;background:linear-gradient(90deg,#b7f6db,#47d1c6,#189bb7,#255e9a,#413c80,#2e2051,#140e30)"></div>
       <div style="display:flex;justify-content:space-between"><span>0</span><span>25</span><span>60</span><span>150</span><span>500</span><span>1500</span><span>5000</span></div>Mixed datums · Not for navigation</div>
@@ -1625,7 +1625,7 @@
         <option value="bathy">Bathymetry</option>
         </select>
       </label>
-<div id="tab-depth-panel" style="display:none"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="tab-bathy" checked style="width:16px;height:16px">Bathymetry</label><div class="depth-options" id="tab-depth-options"><div><label><input type="checkbox" id="tab-depth-regular" checked>Regular</label><label><input type="checkbox" id="bathy-high-resolution" >High Resolution</label></div><label><input type="checkbox" id="tab-depth-contour" checked>Contour</label></div></div>
+<div id="tab-depth-panel" style="display:none"><label style="flex-direction:row;align-items:center"><input type="checkbox" id="tab-bathy" checked style="width:16px;height:16px">Bathymetry</label><div class="depth-options" id="tab-depth-options"><div><label><input type="radio" name="tab-depth-mode" id="tab-depth-regular" checked>Regular</label><label><input type="radio" name="tab-depth-mode" id="bathy-high-resolution" >High Resolution</label></div><label><input type="checkbox" id="tab-depth-contour" checked>Contour</label></div></div>
       <div id="thermal-front-controls">
         <label id="thermal-day-row">Day
           <select id="thermal-day-select"></select>
@@ -1678,7 +1678,7 @@
     </div>
 
 
-<script src="high-resolution.js?v=20261220c"></script>
+<script src="high-resolution.js?v=20261220d"></script>
 <script>
 /* ========================= CONFIG ========================= */
 const CTO_TEST_LABEL = "hello pages rebuild"; // 2026-08-13 zero-label overlay verification
