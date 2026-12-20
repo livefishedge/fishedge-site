@@ -1581,6 +1581,10 @@
         </label>
         <button id="combined-bathy-unit-toggle" class="combined-unit-button" type="button">fathom</button>
       </div>
+      <label class="combined-toggle" style="margin-left:18px;display:none"><input type="checkbox" id="high-resolution"><span class="box"></span><span>High Resolution</span></label>
+      <div id="high-key" hidden style="font-size:11px;padding:5px">Depth (m) · 15–50 m grids + coarse ETOPO
+      <div style="height:7px;background:linear-gradient(90deg,#b7f6db,#47d1c6,#189bb7,#255e9a,#413c80,#2e2051,#140e30)"></div>
+      <div style="display:flex;justify-content:space-between"><span>0</span><span>25</span><span>60</span><span>150</span><span>500</span><span>1500</span><span>5000</span></div>Mixed datums · Not for navigation</div>
       <div id="combined-bathy-legend" class="combined-inline-legend"></div>
     </div>
     <div id="combined-page-links" style="margin-top:auto;border-top:1px solid var(--border);" aria-label="Page navigation">
@@ -1667,6 +1671,7 @@
     </div>
 
 
+<script src="high-resolution.js?v=20261220a"></script>
 <script>
 /* ========================= CONFIG ========================= */
 const CTO_TEST_LABEL = "hello pages rebuild"; // 2026-08-13 zero-label overlay verification
@@ -6821,6 +6826,7 @@ async function renderCombinedMode() {
   const bathyLayer = buildBathyContourLayer(bathyData, bathyGridInfo, map);
   if (bathyLayer) { map.addLayer(bathyLayer); window._combinedBathyLayer = bathyLayer; }
 
+  syncHigh(map);
   // ── Layer: UV arrows ─────────────────────────────────────────────────
   // v4.2: use the dedicated rebuild helper so the layer picks the
   // NEWEST UV frame (not the oldest) and refreshes on demand.
@@ -6897,6 +6903,7 @@ async function renderCombinedMode() {
     const lat4326 = xy4326[1];
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
+    const hi=highSample(map,xy3857);if(hi)parts.push(hi);
     const flowSpeed = window._combinedUvLayer?.getVisible() ? window._combinedUvLayer.speedAt(lon4326,lat4326) : null;
     if(Number.isFinite(flowSpeed)) parts.push(flowSpeed.toFixed(2)+" m/s (current)");
     const chlReadout = activeChlReadout(lon4326, lat4326);
@@ -6942,6 +6949,7 @@ async function renderCombinedMode() {
     cursorFeature.getGeometry().setCoordinates(xy3857);
     const sstSample = sampleRasterValueAt("sst", window._combinedSstGrid, window._combinedSstData, lon4326, lat4326);
     const parts = [`${lat4326.toFixed(4)}, ${lon4326.toFixed(4)}`];
+    const hi=highSample(map,xy3857);if(hi)parts.push(hi);
     const flowSpeed = window._combinedUvLayer?.getVisible() ? window._combinedUvLayer.speedAt(lon4326,lat4326) : null;
     if(Number.isFinite(flowSpeed)) parts.push(flowSpeed.toFixed(2)+" m/s (current)");
     const chlReadout = activeChlReadout(lon4326, lat4326);
@@ -11926,6 +11934,7 @@ function installCaptainToolHandler(map) {
     const base = formatReadoutCoords(lon, lat);
     const pixel = ev.pixel;
 
+    const highDepth=highSample(map,ev.coordinate);if(highDepth){capSetReadout(base+", "+highDepth);return;}
     // 1. Bathy contour depth
     let found = null;
     map.forEachFeatureAtPixel(pixel, feature => {

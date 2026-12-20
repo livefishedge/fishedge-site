@@ -1,3 +1,4 @@
+const stops=[0,25,60,150,500,1500,5000],colors=[[183,246,219],[71,209,198],[24,155,183],[37,94,154],[65,60,128],[46,32,81],[20,14,48]];
 // Optional browser layer. Call only when enabled. Pass AbortSignal on viewport change.
 export async function bathymetry(base, signal) {
  const r=await fetch(base+'/manifest.json',{signal});
@@ -17,9 +18,11 @@ export async function bathymetry(base, signal) {
   for(let i=0;i<q.length;i++){
    const j=i*4;kind[i]=a[j+2];q[i]=256*a[j]+a[j+1];
    if(!kind[i]){a[j+3]=0;continue}
-   const t=Math.min(1,Math.log1p(Math.max(0,(q[i]-2048)/10))/Math.log(4501));
-   a[j]=Math.round(133*(1-t)+5);a[j+1]=Math.round(213*(1-t)+25);a[j+2]=Math.round(135*(1-t)+85);
-   a[j+3]=kind[i]===1?235:185;
+   const depth=(q[i]-2048)/10;
+   let k=1;while(k<6&&depth>stops[k])k++;
+   const f=Math.max(0,Math.min(1,(depth-stops[k-1])/(stops[k]-stops[k-1])));
+   for(let ch=0;ch<3;ch++)a[j+ch]=Math.floor(colors[k-1][ch]*(1-f)+colors[k][ch]*f);
+   a[j+3]=255;
   }
   ctx.putImageData(img,0,0);
   return {canvas:c,at(u,v){
