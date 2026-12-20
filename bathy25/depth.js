@@ -15,6 +15,7 @@ export async function bathymetry(base, signal) {
   const ctx=c.getContext('2d');ctx.drawImage(b,0,0);b.close();
   const img=ctx.getImageData(0,0,c.width,c.height),a=img.data;
   const q=new Uint16Array(a.length/4),kind=new Uint8Array(q.length);
+  const contrast=meta.swathMask&&z<=10?new Float32Array(q.length):null;
   for(let i=0;i<q.length;i++){
    const j=i*4;kind[i]=meta.swathMask?a[j+2]&15:a[j+2];const hide=meta.swathMask?a[j+2]>>4:0;q[i]=256*a[j]+a[j+1];
    if(!kind[i]){a[j+3]=0;continue}
@@ -22,7 +23,9 @@ export async function bathymetry(base, signal) {
    let k=1;while(k<6&&depth>stops[k])k++;
    const f=Math.max(0,Math.min(1,(depth-stops[k-1])/(stops[k]-stops[k-1])));
    for(let ch=0;ch<3;ch++)a[j+ch]=Math.floor(colors[k-1][ch]*(1-f)+colors[k][ch]*f);
-   a[j+3]=255-17*hide;
+   // Suppress only excess illumination, never survey coverage.
+   a[j+3]=255;
+   if(contrast)contrast[i]=1-.55*hide/15;
   }
   // Shade RGB only. Never differentiate coarse context or across survey IDs.
   const context=/\/context\/?$/.test(base);
@@ -32,7 +35,7 @@ export async function bathymetry(base, signal) {
    // At regional scales match broad slopes across swath boundaries.
    // Avoid enhancing sub-grid texture in the upscaled background.
    const gain=context ? (z===10 ? .24 : .38) : z>=11 ? 1 : z===10 ? .58 : .45;
-   relief(a,q,kind,meta.size,metres,!!meta.transition,gain);
+   relief(a,q,kind,meta.size,metres,!!meta.transition,gain,contrast);
   }
   ctx.putImageData(img,0,0);
   return {canvas:c,at(u,v){
@@ -45,7 +48,7 @@ export async function bathymetry(base, signal) {
 
 // Separable five-tap slope estimate. One-sided windows at tile boundaries
 // keep the shading continuous on a plane without loading adjacent tiles.
-function relief(rgba,q,kind,n,metres,blue,gain=1){
+function relief(rgba,q,kind,n,metres,blue,gain=1,contrast=null){
  const smooth=new Float32Array(q.length),dx=new Float32Array(q.length);
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const i=y*n+x,k=kind[i];
@@ -61,7 +64,7 @@ function relief(rgba,q,kind,n,metres,blue,gain=1){
   if(kind[j-2*n]!==k||kind[j-n]!==k||kind[j]!==k||kind[j+n]!==k||kind[j+2*n]!==k)continue;
   const east=(dx[j-2*n]+4*dx[j-n]+6*dx[j]+4*dx[j+n]+dx[j+2*n])/16;
   const south=(smooth[j+2*n]-smooth[j-2*n]+2*(smooth[j+n]-smooth[j-n]))/8;
-  const light=gain*Math.max(-.56,Math.min(.58,1.4*(.85*east+.53*south)/(10*metres)));
+  const light=gain*(contrast?contrast[i]:1)*Math.max(-.56,Math.min(.58,1.4*(.85*east+.53*south)/(10*metres)));
   for(let c=i*4;c<i*4+3;c++)rgba[c]=rgba[c]*(1+light)+48*Math.max(0,light);
  }
 }
