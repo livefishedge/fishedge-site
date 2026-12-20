@@ -3,7 +3,7 @@
 <div id=map></div><section><small>FISHEDGE　/　MID-ATLANTIC　 •　 DEV</small><br><strong>Mid-Atlantic depth</strong><div id=info>Tap the map to inspect depth</div><div class=bar></div><small>Shallow → deep　·　Dark background = no data</small><br>
 <button id=hudson>Hudson</button> <button id=wash>Wash.–Accomac</button> <button id=keller>Keller</button> <button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>15–50 m grids + NOAA ETOPO 15″ (~400 m)<br>Separate vertical references · No blending<br>Not for navigation · <a style="color:#ffd381" href="canyons.html">Earlier USGS comparison</a></small></section>
 <script src="leaflet.js"></script><script type=module>
-import {bathymetry} from './depth.js?v=relief2';
+import {bathymetry} from './depth.js?v=tracks1';
 const $=id=>document.getElementById(id), start=performance.now(),[base,extra,cruises,regionalGrid]=await Promise.all([bathymetry('.'),bathymetry('./usgs'),bathymetry('./cruises'),bathymetry('./context')]);
 async function load(z,x,y,signal){
  const [a,u,c,bg]=await Promise.all([base(z,x,y,signal),extra(z,x,y,signal),cruises(z,x,y,signal),contextTile(z,x,y,signal)]); return overlay(overlay(overlay(a,u),c),bg);}
@@ -17,13 +17,10 @@ async function contextTile(z,x,y,signal){
 }
 function overlay(a,b){
  if(!b)return a;
- const ctx=b.canvas.getContext('2d'),img=ctx.getImageData(0,0,512,512),v=img.data;
- for(let i=0;i<v.length;i+=4)if(v[i+3]){
- if(a?.at(i/4%512,i>>11))v[i+3]=0;
- else v[i+3]=235;}
- ctx.putImageData(img,0,0);
  if(!a)return b;
- a.canvas.getContext('2d').drawImage(b.canvas,0,0);
+ const ctx=a.canvas.getContext('2d');
+ ctx.save();ctx.globalCompositeOperation='destination-over';
+ ctx.drawImage(b.canvas,0,0);ctx.restore();
  return {canvas:a.canvas,at:(u,v)=>a.at(u,v)||b.at(u,v)}
 }
 
