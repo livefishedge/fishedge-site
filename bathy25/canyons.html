@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Canyon coverage</title><link rel=stylesheet href=leaflet.css>
+<style>body{background:#081726;color:#edf7ff;margin:20px;font:16px system-ui}h1{margin:0;font-size:28px}p{color:#aac6d6;margin:6px 0 12px}main{display:grid;grid-template-columns:1fr 1fr;gap:5px}article{height:330px;background:#101f32!important}b{grid-column:span 2;margin-top:6px;font-size:17px}em{font-style:normal;color:#ffbf54}span{color:#91e2e7}footer{margin-top:12px;color:#a5c1ce;font-size:14px}</style>
+<h1>Mid-Atlantic • Canyon coverage</h1><p>25 m source grids　 /　 <span>NOAA BlueTopo</span>　 <em>USGS survey only where NOAA is missing</em></p>
+<main><strong>Before · NOAA</strong><strong>After · NOAA + USGS gaps</strong></main>
+<footer>Same extent in each pair · Dark navy = no data · Coverage, not a merged depth surface<br>USGS 2017 Reson 7160 and NOAA BlueTopo · Separate vertical references · Not for navigation</footer>
+<script src=leaflet.js></script><script type=module>
+import {bathymetry} from './depth.js';
+const [noaa,usgs]=await Promise.all(['.','usgs'].map(s=>bathymetry(s)));window.pending=6;window.errors=0;
+for(const [name,lat,lon,z] of [['Keller Canyon  /  77,131 gaps filled',35.625,-74.817,10],['Washington–Accomac  /  37,085 gaps filled',37.68,-74.178,10],['Norfolk Canyon  /  no NOAA gaps at survey centers',36.933,-74.664,10]]){
+const main=document.querySelector('main');let label=document.createElement('b');label.textContent=name;main.append(label)
+for(let after of [false,true]){
+let div=document.createElement('article');main.append(div);let m=L.map(div,{zoomControl:false,attributionControl:false,fadeAnimation:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false,keyboard:false,boxZoom:false}).setView([lat,lon],z);
+new (L.GridLayer.extend({createTile({x,y,z},done){let el=document.createElement('canvas');el.width=el.height=512;let ctx=el.getContext('2d');
+Promise.all([noaa(z-1,x,y),after?usgs(z-1,x,y):null]).then(([a,b])=>{
+if(a)ctx.drawImage(a.canvas,0,0);let im=ctx.getImageData(0,0,512,512),p=im.data;
+for(let i=0;i<p.length;i+=4){if(p[i+3]){p[i]=48;p[i+1]=148;p[i+2]=164;p[i+3]=255}else if(b&&b.at(i/4%512,i>>11)){p[i]=255;p[i+1]=183;p[i+2]=68;p[i+3]=255}}
+ctx.putImageData(im,0,0);done(null,el)}).catch(e=>{window.errors++;done(e,el)});return el}}))({tileSize:512}).once('load',()=>window.pending--).addTo(m)
+}}
+</script>
