@@ -2125,7 +2125,7 @@ const DEFAULT_RANGES = {
   sst_front: { vmin: 0.0, vmax: 1.0, unit: "°C/km" },
   uv:    { vmin: -1.0, vmax: 5.0, unit: "Height (ft)" }, /* ADT/SSH is stored in metres and displayed in feet. */
   sla:   { vmin: -20, vmax: 20, unit: "SLA (in)" },
-  bathy: { vmin: 0.0,  vmax: 3000.0, unit: "m" },
+  bathy: { vmin: 0.0,  vmax: 5000.0, unit: "m" },
   thermal_fronts: { vmin: 0.0, vmax: 1.0, unit: "°C/km" },
   combined: { vmin: 0.0, vmax: 1.0, unit: "" }
 };
@@ -2265,15 +2265,11 @@ const CHL_ALGAE = [
   [1.0, "#003300"]  // Deepest Forest Green (Highest)
 ];*/
 
-// Professional Bathymetry Scale: Shallow (Light Teal) to Deep (Navy)
+// Same physical depth anchors as bathy25/depth.js.
 const BATHY_SCALE = [
-  [0.0, "#e0ffff"], // 0 depth: Very light cyan (Coastline)
-  [0.1, "#afeeee"], // Pale Turquoise (Inner Shelf)
-  [0.3, "#40e0d0"], // Turquoise (Outer Shelf)
-  [0.5, "#0080ff"], // Azure Blue (Slope)
-  [0.7, "#0000cc"], // Medium Blue (Deep Ocean)
-  [0.9, "#000066"], // Dark Blue (Abyssal)
-  [1.0, "#000033"]  // Midnight Blue (Deepest Trenches)
+  [0, "#b7f6db"], [25/5000, "#47d1c6"], [60/5000, "#189bb7"],
+  [150/5000, "#255e9a"], [500/5000, "#413c80"],
+  [1500/5000, "#2e2051"], [1, "#140e30"]
 ];
 
 const SST_SCALE = [
@@ -5161,6 +5157,7 @@ function interpolateScale(scale, t) {
       const local = p1 === p0 ? 0 : (x - p0) / (p1 - p0);
       const a = hexToRgb(c0);
       const b = hexToRgb(c1);
+      if (scale === BATHY_SCALE) return a.map((v,i) => Math.floor(v*(1-local)+b[i]*local));
       return [
         Math.round(a[0] + (b[0] - a[0]) * local),
         Math.round(a[1] + (b[1] - a[1]) * local),
@@ -6383,7 +6380,7 @@ function makeMobileRasterCanvas(varKey, gridInfo, dataObj) {
       img.data[k] = rgb[0];
       img.data[k + 1] = rgb[1];
       img.data[k + 2] = rgb[2];
-      img.data[k + 3] = 235;
+      img.data[k + 3] = varKey === "bathy" ? 255 : 235;
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -6831,7 +6828,14 @@ async function renderCombinedMode() {
     // loading; the OFM land foreground remains available as a fallback.
     console.warn("[combined] land mask unavailable; continuing with data layers", landMaskError);
   }
-  const surveyBathyLayer = buildSurveyBathyTileLayer({ zIndex: 14, opacity: 0.82 });
+  // Use the existing contour grid under SST/CHL; no survey tile requests.
+  const surveyBathyLayer = REGION_ID === "usec_md"
+    ? new ol.layer.Image({
+        source: canvasToOlSource(makeMobileRasterCanvas("bathy", bathyGridInfo, bathyData),
+                                 frameExtentFromGrid(bathyGridInfo)),
+        zIndex: 8
+      })
+    : buildSurveyBathyTileLayer({ zIndex: 14, opacity: 0.82 });
   if (surveyBathyLayer) {
     surveyBathyLayer.setVisible(document.getElementById("chk-combined-bathy")?.checked ?? true);
     map.addLayer(surveyBathyLayer);
