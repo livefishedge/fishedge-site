@@ -13023,7 +13023,7 @@
     "dev/usec_south/chl/sgli/images/json/usec_south_20261219_2026353.1602_chl_SGLI.json": {
       "sig": [
         6584373,
-        1797833176849313568
+        1797850745368127561
       ]
     },
     "dev/usec_south/sst/images/json/sst_usec_south_2026354_20261220_03_g19.json": {
@@ -13635,7 +13635,7 @@
     "dev/usec_south/chl/sgli/images/json/usec_south_20261220_2026354.1535_chl_SGLI.json": {
       "sig": [
         7609148,
-        1797833159679593114
+        1797850731815284638
       ]
     },
     "dev/usec_south/sst/images/json/sst_usec_south_2026355_20261221_03_g19.json": {
@@ -13665,7 +13665,7 @@
     "dev/usec_md/chl/sgli/images/json/usec_md_20261220_2026354.1535_chl_SGLI.json": {
       "sig": [
         9592562,
-        1797836172088994344
+        1797850536574116167
       ]
     },
     "dev/usec_md/sst/images/json/sst_usec_md_2026355_20261221_05_g19.json": {
@@ -13714,6 +13714,54 @@
       "sig": [
         4142,
         1797843312919144735
+      ]
+    },
+    "dev/usec_md/sst/images/json/sst_usec_md_2026355_20261221_07_g19.json": {
+      "sig": [
+        628554,
+        1797850429957010237
+      ]
+    },
+    "dev/usec_md/sst/images/json/sst_usec_md_2026355_20261221_08_g19.json": {
+      "sig": [
+        676187,
+        1797850431979989922
+      ]
+    },
+    "dev/usec_md/sst_front/images/json/sstfront_usec_md_2026355_20261221_07_g19.json": {
+      "sig": [
+        11302,
+        1797850438738318490
+      ]
+    },
+    "dev/usec_md/sst_front/images/json/sstfront_usec_md_2026355_20261221_08_g19.json": {
+      "sig": [
+        12698,
+        1797850439535987666
+      ]
+    },
+    "dev/usec_south/sst/images/json/sst_usec_south_2026355_20261221_07_g19.json": {
+      "sig": [
+        648630,
+        1797850576696263022
+      ]
+    },
+    "dev/usec_south/sst/images/json/sst_usec_south_2026355_20261221_08_g19.json": {
+      "sig": [
+        699317,
+        1797850578908461758
+      ]
+    },
+    "dev/usec_south/sst_front/images/json/sstfront_usec_south_2026355_20261221_07_g19.json": {
+      "sig": [
+        6948,
+        1797850585818279507
+      ]
+    },
+    "dev/usec_south/sst_front/images/json/sstfront_usec_south_2026355_20261221_08_g19.json": {
+      "sig": [
+        6948,
+        1797850586322326974
       ]
     }
   }
