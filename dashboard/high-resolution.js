@@ -11,7 +11,7 @@ function highSample(map,coord){
  return sample?formatDepth(sample.depthM):'';
 }
 function createHighLayer(){
- depthSources??=import('/bathy25/depth.js?v=priority-dev1').then(({bathymetry,composeSurveyPriority})=>Promise.all(['','/usgs','/cruises-priority-dev','/context'].map(s=>bathymetry('/bathy25'+s))).then(loaders=>({loaders,composeSurveyPriority})));
+ depthSources??=import('/bathy25/depth.js?v=priority-full-dev2').then(({bathymetry,composeSurveyPriority})=>Promise.all(['','/usgs','/cruises-full-dev','/context'].map(s=>bathymetry('/bathy25'+s))).then(loaders=>({loaders,composeSurveyPriority})));
  const samples=new Map();
  const source=new ol.source.XYZ({minZoom:6,maxZoom:12,tileSize:512,wrapX:false,transition:0,
   url:'/bathy25/{z}/{x}/{y}.png',

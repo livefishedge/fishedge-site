@@ -69,7 +69,7 @@ function relief(rgba,q,kind,n,metres,blue,gain=1,contrast=null){
  }
 }
 
-// Survey-first only over NOAA interpolated/transition cells; preserve NOAA measured.
+// Comparison: USGS > continuous cruise grid > NOAA; sources retain their native vertical references.
 export function composeSurveyPriority(base, survey, cruise, background) {
  const result=document.createElement('canvas');result.width=result.height=512;
  const ctx=result.getContext('2d');
@@ -79,11 +79,11 @@ export function composeSurveyPriority(base, survey, cruise, background) {
  if(base){
   const c=document.createElement('canvas');c.width=c.height=512;const b=c.getContext('2d');b.drawImage(base.canvas,0,0);
   const image=b.getImageData(0,0,512,512);
-  if(cruise)for(let i=0;i<base.kind.length;i++)if((base.kind[i]===2||base.kind[i]===3)&&cruise.kind[i])image.data[4*i+3]=0;
+  if(cruise)for(let i=0;i<base.kind.length;i++)if(cruise.kind[i])image.data[4*i+3]=0;
   b.putImageData(image,0,0);ctx.drawImage(c,0,0);
  }
  return {canvas:result,at(u,v){
   const i=Math.floor(v)*512+Math.floor(u);const b=base?.at(u,v),c=cruise?.at(u,v);
-  return ((base?.kind[i]===2||base?.kind[i]===3)&&c)?(survey?.at(u,v)||c):(b||survey?.at(u,v)||c||background?.at(u,v));
+  return (c)?(survey?.at(u,v)||c):(b||survey?.at(u,v)||c||background?.at(u,v));
  }};
 }
