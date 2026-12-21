@@ -35,7 +35,10 @@ export async function bathymetry(base, signal) {
    // At regional scales match broad slopes across swath boundaries.
    // Avoid enhancing sub-grid texture in the upscaled background.
    const gain=context ? (z===10 ? .24 : .38) : z>=11 ? 1 : z===10 ? .58 : .45;
-   relief(a,q,kind,meta.size,metres,!!meta.transition,gain,contrast);
+   // NOAA support classes describe provenance, not separate surfaces.
+   // Shade them together so isolated support pixels do not punch holes in relief.
+   const shadeKind=meta.transition?kind.map(k=>k===2?1:k):kind;
+   relief(a,q,shadeKind,meta.size,metres,!!meta.transition,gain,contrast);
   }
   ctx.putImageData(img,0,0);
   return {canvas:c,kind,at(u,v){
@@ -74,16 +77,8 @@ export function composeSurveyPriority(base, survey, cruise, background) {
  const result=document.createElement('canvas');result.width=result.height=512;
  const ctx=result.getContext('2d');
  if(background)ctx.drawImage(background.canvas,0,0);
+ if(base)ctx.drawImage(base.canvas,0,0);
  if(cruise)ctx.drawImage(cruise.canvas,0,0);
  if(survey)ctx.drawImage(survey.canvas,0,0);
- if(base){
-  const c=document.createElement('canvas');c.width=c.height=512;const b=c.getContext('2d');b.drawImage(base.canvas,0,0);
-  const image=b.getImageData(0,0,512,512);
-  if(cruise)for(let i=0;i<base.kind.length;i++)if(cruise.kind[i])image.data[4*i+3]=0;
-  b.putImageData(image,0,0);ctx.drawImage(c,0,0);
- }
- return {canvas:result,at(u,v){
-  const i=Math.floor(v)*512+Math.floor(u);const b=base?.at(u,v),c=cruise?.at(u,v);
-  return (c)?(survey?.at(u,v)||c):(b||survey?.at(u,v)||c||background?.at(u,v));
- }};
+ return {canvas:result,at(u,v){return survey?.at(u,v)||cruise?.at(u,v)||base?.at(u,v)||background?.at(u,v)}};
 }
