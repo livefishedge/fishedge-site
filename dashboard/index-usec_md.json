@@ -1,6 +1,6 @@
 {
   "region": "usec_md",
-  "last_updated": "2026-12-21T15:14:18.338429Z",
+  "last_updated": "2026-12-21T16:03:57.234831Z",
   "vars": [
     "chl",
     "sst",
@@ -482,16 +482,6 @@
       }
     ],
     "sst": [
-      {
-        "var": "sst",
-        "id": "sst_usec_md_2026324_20261120_16_g19",
-        "label": "2026-11-20 16:00 UTC",
-        "time_iso": "2026-11-20T16:00:00Z",
-        "json_path": "data/usec_md/sst/sst_usec_md_2026324_20261120_16_g19.json",
-        "grid_file": "goes_sst_1000_grid.json",
-        "product_level": null,
-        "stitched": false
-      },
       {
         "var": "sst",
         "id": "sst_usec_md_2026339_20261205_23_g19",
@@ -1601,6 +1591,16 @@
         "grid_file": "goes_sst_1000_grid.json",
         "product_level": null,
         "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_md_2026355_20261221_14_g19",
+        "label": "2026-12-21 14:00 UTC",
+        "time_iso": "2026-12-21T14:00:00Z",
+        "json_path": "data/usec_md/sst/sst_usec_md_2026355_20261221_14_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
       }
     ],
     "uv": [
@@ -2188,16 +2188,6 @@
       }
     ],
     "sst_front": [
-      {
-        "var": "sst_front",
-        "id": "sstfront_usec_md_2026324_20261120_16_g19",
-        "label": "2026-11-20 16:00 UTC",
-        "time_iso": "2026-11-20T16:00:00Z",
-        "json_path": "data/usec_md/sst_front/sstfront_usec_md_2026324_20261120_16_g19.json",
-        "grid_file": "frame_bbox",
-        "product_level": null,
-        "stitched": false
-      },
       {
         "var": "sst_front",
         "id": "sstfront_usec_md_2026339_20261205_23_g19",
@@ -3304,6 +3294,16 @@
         "label": "2026-12-21 09:00 UTC",
         "time_iso": "2026-12-21T09:00:00Z",
         "json_path": "data/usec_md/sst_front/sstfront_usec_md_2026355_20261221_09_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_md_2026355_20261221_14_g19",
+        "label": "2026-12-21 14:00 UTC",
+        "time_iso": "2026-12-21T14:00:00Z",
+        "json_path": "data/usec_md/sst_front/sstfront_usec_md_2026355_20261221_14_g19.json",
         "grid_file": "frame_bbox",
         "product_level": null,
         "stitched": false
