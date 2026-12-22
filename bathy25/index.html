@@ -1,14 +1,14 @@
 <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset=utf-8><title>FishEdge • Depth lab</title><link rel=stylesheet href="leaflet.css">
 <style>body{margin:0;background:#081421;color:white;font:14px system-ui}#map{position:absolute;inset:0;background:#0a1726}section{position:absolute;z-index:999;background:#091826ee;padding:14px;border:1px solid #39526a;border-radius:12px;left:12px;bottom:24px;max-width:calc(100vw - 54px)}strong{font-size:18px}small{color:#a1bed4}button{font-size:12px;background:#184059;color:white;border:0;border-radius:6px;padding:7px;margin-top:9px}#info{margin:7px 0;color:#88efd5}.bar{height:5px;background:linear-gradient(90deg,#8aeedc,#051955);margin:6px 0}</style>
 <div id=map></div><section><small>FISHEDGE　/　MID-ATLANTIC　 •　 DEV</small><br><strong>Mid-Atlantic depth</strong><div id=info>Tap the map to inspect depth</div><div class=bar></div><small>Shallow → deep　·　Dark background = no data</small><br>
-<button id=hudson>Hudson</button> <button id=wash>Wash.–Accomac</button> <button id=keller>Keller</button> <button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>15–50 m grids + NOAA ETOPO 15″ (~400 m)<br>Separate vertical references · No blending<br>Not for navigation · <a style="color:#ffd381" href="canyons.html">Earlier USGS comparison</a></small></section>
+<button id=baltimore>Baltimore</button> <button id=hudson>Hudson</button> <button id=wash>Wash.–Accomac</button> <button id=keller>Keller</button> <button id=all>Region</button> <button id=shelf>Shelf</button> <button id=detail>25 m</button> <button id=toggle>Hide depth</button><br><small id=status>Loading…</small><br><small>15–50 m grids + NOAA ETOPO 15″ (~400 m)<br>Separate vertical references · No blending<br>Not for navigation · <a style="color:#ffd381" href="canyons.html">Earlier USGS comparison</a></small></section>
 <script src="leaflet.js"></script><script type=module>
-import {bathymetry} from './depth.js?v=seam1';
-const $=id=>document.getElementById(id), start=performance.now(),[base,extra,cruises,regionalGrid]=await Promise.all([bathymetry('.'),bathymetry('./usgs'),bathymetry('./cruises'),bathymetry('./context')]);
+import {bathymetry,composeSurveyPriority} from './depth.js?v=20261222-relief';
+const $=id=>document.getElementById(id), start=performance.now(),[base,extra,cruises,regionalGrid,gmrtGrid,ex1106]=await Promise.all([bathymetry('.'),bathymetry('./usgs'),bathymetry('./cruises-full-dev'),bathymetry('./context'),bathymetry('./gmrt-baltimore-dev'),new URLSearchParams(location.search).get('ex1106')==='1'?bathymetry('./ex1106-baltimore-dev'):null]);
 async function load(z,x,y,signal){
- const [a,u,c,bg]=await Promise.all([base(z,x,y,signal),extra(z,x,y,signal),cruises(z,x,y,signal),contextTile(z,x,y,signal)]); return overlay(overlay(overlay(a,u),c),bg);}
-async function contextTile(z,x,y,signal){
- const scale=2**Math.max(0,z-10), tile=await regionalGrid(Math.min(10,z),Math.floor(x/scale),Math.floor(y/scale),signal);
+ const [a,u,c,bg,g,newGrid]=await Promise.all([base(z,x,y,signal),extra(z,x,y,signal),cruises(z,x,y,signal),contextTile(regionalGrid,z,x,y,signal),contextTile(gmrtGrid,z,x,y,signal),ex1106?.(z,x,y,signal)]); return composeSurveyPriority(a,u,c,bg,g,new URLSearchParams(location.search).get("ex1106")==="1"?newGrid:null);}
+async function contextTile(loader,z,x,y,signal){
+ const scale=2**Math.max(0,z-10), tile=await loader(Math.min(10,z),Math.floor(x/scale),Math.floor(y/scale),signal);
  if(!tile||scale===1)return tile;
  const canvas=document.createElement('canvas'); canvas.width=canvas.height=512;
  const ctx=canvas.getContext('2d'),w=512/scale,l=x%scale*w,t=y%scale*w;
@@ -17,13 +17,10 @@ async function contextTile(z,x,y,signal){
 }
 function overlay(a,b){
  if(!b)return a;
- const ctx=b.canvas.getContext('2d'),img=ctx.getImageData(0,0,512,512),v=img.data;
- for(let i=0;i<v.length;i+=4)if(v[i+3]){
- if(a?.at(i/4%512,i>>11))v[i+3]=0;
- else v[i+3]=235;}
- ctx.putImageData(img,0,0);
  if(!a)return b;
- a.canvas.getContext('2d').drawImage(b.canvas,0,0);
+ const ctx=a.canvas.getContext('2d');
+ ctx.save();ctx.globalCompositeOperation='destination-over';
+ ctx.drawImage(b.canvas,0,0);ctx.restore();
  return {canvas:a.canvas,at:(u,v)=>a.at(u,v)||b.at(u,v)}
 }
 
@@ -36,6 +33,6 @@ let t=start,errors=0;
 layer.on('tileunload',e=>e.tile.ac.abort()).on('tileerror',()=>errors++).on('loading',()=>{$('status').textContent='Loading…'}).on('load',()=>{const s='Z'+(m.getZoom()-1)+' · '+document.querySelectorAll('.leaflet-tile canvas').length+' depth tiles · '+Math.round(performance.now()-t)+' ms · '+errors+' errors';$('status').textContent=s;console.info(s)}).addTo(m);
 m.on('movestart',()=>{t=performance.now();$('info').textContent='Tap the map to inspect depth'});
 m.on('click',e=>{const p=m.project(e.latlng),x=Math.floor(p.x/512),y=Math.floor(p.y/512),d=layer._tiles[[x,y,m.getZoom()].join(':')]?.el.read?.(p.x-x*512,p.y-y*512);$('info').textContent=!m.hasLayer(layer)?'Depth hidden':d?d.depthM.toFixed(d.support.startsWith('NOAA ETOPO')?0:1)+' m · '+d.support+(d.overview?' · overview':''):'No data'});
-$('hudson').onclick=()=>m.setView([39.47,-72.28],11);$('wash').onclick=()=>m.setView([37.68,-74.15],11);$('keller').onclick=()=>m.setView([35.625,-74.817],13);$('all').onclick=()=>m.setView([38,-74],7);$('shelf').onclick=()=>m.setView([38.25,-74.65],10);$('detail').onclick=()=>m.setView([38.25,-74.65],13);
+$('baltimore').onclick=()=>m.setView([38.019,-73.822],12);$('hudson').onclick=()=>m.setView([39.47,-72.28],11);$('wash').onclick=()=>m.setView([37.68,-74.15],11);$('keller').onclick=()=>m.setView([35.625,-74.817],13);$('all').onclick=()=>m.setView([38,-74],7);$('shelf').onclick=()=>m.setView([38.25,-74.65],10);$('detail').onclick=()=>m.setView([38.25,-74.65],13);
 $('toggle').onclick=()=>{t=performance.now();if(m.hasLayer(layer)){layer.remove();$('status').textContent='Layer off';$('info').textContent='Depth hidden';$('toggle').textContent='Show depth'}else{layer.addTo(m);$('toggle').textContent='Hide depth';$('info').textContent='Tap the map to inspect depth'}};
 </script>
