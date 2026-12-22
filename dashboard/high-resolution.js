@@ -11,19 +11,19 @@ function highSample(map,coord){
  return sample?formatDepth(sample.depthM):'';
 }
 function createHighLayer(){
- depthSources??=import('/bathy25/depth.js?v=seam1').then(({bathymetry})=>Promise.all(['','/usgs','/cruises','/context'].map(s=>bathymetry('/bathy25'+s))));
+ depthSources??=import('/bathy25/depth.js?v=20261222-relief').then(({bathymetry,composeSurveyPriority})=>Promise.all(['','/usgs','/cruises-full-dev','/context','/gmrt-baltimore-dev','/ex1106-baltimore-dev'].map(s=>bathymetry('/bathy25'+s))).then(loaders=>({loaders,composeSurveyPriority})));
  const samples=new Map();
  const source=new ol.source.XYZ({minZoom:6,maxZoom:12,tileSize:512,wrapX:false,transition:0,
   url:'/bathy25/{z}/{x}/{y}.png',
   tileLoadFunction:async tile=>{
    try{
     const [z,x,y]=tile.getTileCoord(), scale=2**Math.max(0,z-10),w=512/scale,left=x%scale*w,top=y%scale*w;
-    const layers=await Promise.all((await depthSources).map((load,i)=>i===3?load(Math.min(z,10),Math.floor(x/scale),Math.floor(y/scale)):load(z,x,y)));
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
-    const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;
-    if(layers[3])ctx.drawImage(layers[3].canvas,left,top,w,w,0,0,512,512);
-    for(let i=2;i>=0;i--)if(layers[i])ctx.drawImage(layers[i].canvas,0,0);
-    samples.set([z,x,y].join('/'),(u,v)=>layers[0]?.at(u,v)||layers[1]?.at(u,v)||layers[2]?.at(u,v)||layers[3]?.at(left+u/scale,top+v/scale));
+    const {loaders,composeSurveyPriority}=await depthSources;
+    const layers=await Promise.all(loaders.map((load,i)=>(i===3||i===4)?load(Math.min(z,10),Math.floor(x/scale),Math.floor(y/scale)):load(z,x,y)));
+    const expand=(tile)=>{if(!tile)return null;const canvas=document.createElement('canvas');canvas.width=canvas.height=512;const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(tile.canvas,left,top,w,w,0,0,512,512);return {canvas,at:(u,v)=>tile.at(left+u/scale,top+v/scale)}};
+    const composite=composeSurveyPriority(layers[0],layers[1],layers[2],expand(layers[3]),expand(layers[4]),layers[5]);
+    const canvas=composite.canvas;
+    samples.set([z,x,y].join('/'),composite.at);
     if(samples.size>64)samples.delete(samples.keys().next().value);
     tile.setImage(canvas);
    }catch(e){tile.setState(3);console.error('Depth tile',e)}
