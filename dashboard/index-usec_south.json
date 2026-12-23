@@ -1,6 +1,6 @@
 {
   "region": "usec_south",
-  "last_updated": "2026-12-23T16:14:10.689600Z",
+  "last_updated": "2026-12-23T18:06:40.141921Z",
   "vars": [
     "chl",
     "sst",
@@ -10,16 +10,6 @@
   ],
   "frames": {
     "chl": [
-      {
-        "var": "chl",
-        "id": "usec_south_20261122_2026326.1727_chl_PACE-OCI",
-        "label": "2026-11-22 17:27 UTC | PACE-OCI",
-        "time_iso": "2026-11-22T17:27:00Z",
-        "json_path": "data/usec_south/chl/usec_south_20261122_2026326.1727_chl_PACE-OCI.json",
-        "grid_file": "frame_bbox",
-        "product_level": null,
-        "stitched": false
-      },
       {
         "var": "chl",
         "id": "usec_south_20261123_2026327.1509_chl_S3A-S3B",
