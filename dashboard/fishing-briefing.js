@@ -1,0 +1,927 @@
+/* ============================================================================
+ * FishEdge Dashboard — Synthetic Fishing Briefing & SAR Front Overlay
+ *
+ * Pure client-side module matching livefishedge/fishedge-site conventions
+ * (OpenLayers 10.4.0, IIFE, no build step, zero network tracking).
+ *
+ * Attaches (edges only — NO full grayscale SAR scan rasters):
+ *   1. OpenLayers Vector layers:
+ *      - zIndex 61: Live Color Breaks (NowChl gradient walls)
+ *      - zIndex 62: Verified SAR Front edges (High / Medium / Low Clouded)
+ *      - zIndex 63: Live Temp Breaks (NowSST v2 seam-guarded + basin fallback)
+ *      - zIndex 64: Floating Weedlines v5 (Confirmed / Likely)
+ *   2. Fishing-only hover tooltips (pointermove) & top-down click breakdown/detail cards.
+ *   3. Clickable "Generate Fishing Briefing" button + slide-out drawer with
+ *      layer toggles, break/eddy summary chips, and Focus Map zoom.
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  var ZINDEX_COLOR_BREAKS = 61;
+  var ZINDEX_FRONTS = 62;
+  var ZINDEX_TEMP_BREAKS = 63;
+  var ZINDEX_WEEDLINES = 64;
+  var STYLE_TIERS = {
+    High: { color: '#00f5ff', width: 3.2 },
+    Medium: { color: '#22d3ee', width: 2.1 },
+    Low: { color: 'rgba(103, 232, 249, 0.72)', width: 1.5 },
+  };
+  var STYLE_WEEDLINE = {
+    'Confirmed Weedline': { color: '#facc15', width: 3.4 },
+    'Likely Weedline': { color: '#a3e635', width: 2.4 },
+  };
+
+  // =========================================================================
+  // PURE HELPERS (DOM-free, unit-testable in Node)
+  // =========================================================================
+
+  // Liang-Barsky clip test: does segment (ax,ay)-(bx,by) touch the box?
+  function segmentHitsBox(ax, ay, bx, by, x0, y0, x1, y1) {
+    var t0 = 0, t1 = 1, dx = bx - ax, dy = by - ay;
+    var p = [-dx, dx, -dy, dy], q = [ax - x0, x1 - ax, ay - y0, y1 - ay];
+    for (var k = 0; k < 4; k++) {
+      if (p[k] === 0) {
+        if (q[k] < 0) return false;
+      } else {
+        var r = q[k] / p[k];
+        if (p[k] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+        else { if (r < t0) return false; if (r < t1) t1 = r; }
+      }
+    }
+    return true;
+  }
+
+  // Keeps any line that touches the box, including long lines that cross the
+  // view with no vertex inside it (common when zoomed in).
+  function filterByBbox(fronts, bbox) {
+    if (!Array.isArray(fronts)) return [];
+    if (!Array.isArray(bbox) || bbox.length !== 4) return fronts.slice();
+    var x0 = bbox[0], y0 = bbox[1], x1 = bbox[2], y1 = bbox[3];
+    return fronts.filter(function (f) {
+      var pts = f.coords || [];
+      if (pts.length === 1) {
+        return pts[0][0] >= x0 && pts[0][0] <= x1 && pts[0][1] >= y0 && pts[0][1] <= y1;
+      }
+      for (var i = 0; i + 1 < pts.length; i++) {
+        if (segmentHitsBox(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], x0, y0, x1, y1)) return true;
+      }
+      return false;
+    });
+  }
+
+  // Hours since the backend generated the payload (null if unknown).
+  function briefingAgeHours(payload, nowMs) {
+    var t = payload && Date.parse(payload.generated_utc);
+    if (!t || isNaN(t)) return null;
+    return ((nowMs == null ? Date.now() : nowMs) - t) / 3600000;
+  }
+
+  function haversineNm(lon1, lat1, lon2, lat2) {
+    var rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad;
+    var dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 3440.065 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function rankTargets(fronts, opts) {
+    opts = opts || {};
+    var passId = opts.passId || 'all';
+    var boatPos = opts.boatPos || null; // { lon, lat }
+    var maxRadiusNm = opts.maxRadiusNm || null;
+    var list = fronts.filter(function (f) {
+      if (passId !== 'all' && String(f.pass_id) !== String(passId)) return false;
+      if (boatPos && maxRadiusNm) {
+        return haversineNm(boatPos.lon, boatPos.lat, f.mid[0], f.mid[1]) <= maxRadiusNm;
+      }
+      return true;
+    });
+    return list.slice().sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      if (boatPos) {
+        var da = haversineNm(boatPos.lon, boatPos.lat, a.mid[0], a.mid[1]);
+        var db = haversineNm(boatPos.lon, boatPos.lat, b.mid[0], b.mid[1]);
+        if (Math.abs(da - db) > 2) return da - db;
+      }
+      return (b.len_nm || 0) - (a.len_nm || 0);
+    });
+  }
+
+  function synthesizeBriefing(payload, opts) {
+    opts = opts || {};
+    var scope = opts.scope || 'view'; // 'view' | 'boat' | 'region'
+    if (scope === 'boat' && !opts.boatPos) scope = 'region'; // never label region-wide results as "near boat"
+    var scoped = scope === 'view'
+      ? filterByBbox(payload.fronts || [], opts.viewBbox)
+      : (payload.fronts || []).slice();
+
+    var ranked = rankTargets(scoped, {
+      passId: opts.passId || 'all',
+      boatPos: opts.boatPos || null,
+      maxRadiusNm: scope === 'boat' ? 40 : null,
+    });
+
+    var hi = 0, med = 0, low = 0, clouded = 0;
+    for (var i = 0; i < ranked.length; i++) {
+      var f = ranked[i];
+      if (f.score >= 70) hi++;
+      else if (f.score >= 45) med++;
+      else low++;
+      if (f.score_breakdown && f.score_breakdown.live_color && f.score_breakdown.live_color.chl_clouded) {
+        clouded++;
+      }
+    }
+
+    var scopedWeedlines = scope === 'view'
+      ? filterByBbox(payload.weedlines || [], opts.viewBbox)
+      : (payload.weedlines || []).slice();
+    if (scope === 'boat' && opts.boatPos) {
+      scopedWeedlines = scopedWeedlines.filter(function (w) {
+        return haversineNm(opts.boatPos.lon, opts.boatPos.lat, w.mid[0], w.mid[1]) <= 40;
+      });
+    }
+    var nWlConf = 0;
+    for (var wi = 0; wi < scopedWeedlines.length; wi++) {
+      if (scopedWeedlines[wi].tier === 'Confirmed Weedline') nWlConf++;
+    }
+
+    function filterPointsOrLines(items) {
+      var list = Array.isArray(items) ? items : [];
+      if (scope === 'view') return filterByBbox(list, opts.viewBbox);
+      if (scope === 'boat' && opts.boatPos) {
+        return list.filter(function (it) {
+          var pt = it.mid || it.center;
+          return pt && haversineNm(opts.boatPos.lon, opts.boatPos.lat, pt[0], pt[1]) <= 40;
+        });
+      }
+      return list.slice();
+    }
+
+    var scopedTempBreaks = filterPointsOrLines(payload.temp_breaks);
+    var nTbLive = 0;
+    for (var ti = 0; ti < scopedTempBreaks.length; ti++) {
+      if (scopedTempBreaks[ti].source_kind === 'live_nowsst') nTbLive++;
+    }
+    var nTbBasin = scopedTempBreaks.length - nTbLive;
+    var scopedColorBreaks = filterPointsOrLines(payload.color_breaks);
+
+    var scopedEddies = (payload.eddies || []).filter(function (e) {
+      if (!e.center) return false;
+      if (scope === 'view' && Array.isArray(opts.viewBbox) && opts.viewBbox.length === 4) {
+        var b = opts.viewBbox;
+        return e.center[0] >= b[0] && e.center[0] <= b[2] && e.center[1] >= b[1] && e.center[1] <= b[3];
+      }
+      if (scope === 'boat' && opts.boatPos) {
+        return haversineNm(opts.boatPos.lon, opts.boatPos.lat, e.center[0], e.center[1]) <= 40;
+      }
+      return true;
+    });
+
+    var scopeLabel = scope === 'boat' ? 'within 40 nm of boat' : (scope === 'view' ? 'in current map view' : 'across full region');
+    var headline = ranked.length
+      ? hi + ' High-confidence and ' + med + ' Medium-confidence seams ' + scopeLabel + ' (' + ranked.length + ' SAR edges, ' +
+        scopedTempBreaks.length + ' temp breaks, ' + scopedColorBreaks.length + ' color breaks' +
+        (scopedWeedlines.length ? ', ' + scopedWeedlines.length + ' weedlines' : '') + ').'
+      : (scopedWeedlines.length
+          ? scopedWeedlines.length + ' floating weedlines detected ' + scopeLabel + ' (' + nWlConf + ' confirmed).'
+          : 'No SAR edges or weedlines in this view — zoom out or switch to Full Region.');
+    var cloudNotice = clouded > 0
+      ? 'Clouds blocked live ocean color on ' + clouded + ' edges here — radar still maps surface boundaries; verify temp & color on site.'
+      : null;
+    var sstNotice = (payload.summary && payload.summary.sst_notice) || null;
+    var ageH = briefingAgeHours(payload, opts.nowMs);
+    var staleNotice = (ageH != null && ageH > (opts.staleAfterHours || 6))
+      ? 'This briefing was generated ' + Math.round(ageH) + ' h ago (' + (payload.generated_est || 'unknown time') +
+        ') — conditions may have changed.'
+      : null;
+    var weedlineNotice = (payload.summary && payload.summary.weedline_notice) || null;
+
+    return {
+      headline: headline,
+      scope: scope,
+      staleNotice: staleNotice,
+      cloudNotice: cloudNotice,
+      sstNotice: sstNotice,
+      weedlineNotice: weedlineNotice,
+      counts: {
+        total: ranked.length,
+        high: hi,
+        medium: med,
+        low: low,
+        clouded: clouded,
+        weedlines: scopedWeedlines.length,
+        confirmedWeedlines: nWlConf,
+        tempBreaks: scopedTempBreaks.length,
+        liveTempBreaks: nTbLive,
+        basinTempBreaks: nTbBasin,
+        colorBreaks: scopedColorBreaks.length,
+      },
+      targets: ranked.slice(0, opts.limit || 8),
+      weedlines: scopedWeedlines.slice(0, 6),
+      tempBreaks: scopedTempBreaks,
+      colorBreaks: scopedColorBreaks,
+      eddies: scopedEddies,
+      dataFreshness: payload.data_freshness || {},
+    };
+  }
+
+  // Fishing-only hover text (3 lines). Returns null for anything not fishing-relevant.
+  function tooltipLines(kind, obj) {
+    if (!obj) return null;
+    if (kind === 'front') {
+      var sb = obj.score_breakdown || {};
+      var parts = [obj.len_nm + ' nm'];
+      if (obj.temp_break_f_5nm != null && obj.temp_break_f_5nm >= 1.5) parts.push(obj.temp_break_f_5nm.toFixed(1) + '°F break');
+      if (sb.convergence && sb.convergence.pts >= 18) parts.push(sb.convergence.pts >= 25 ? 'Prime Bait Belt' : 'Good Bait Belt');
+      if (obj.depth_ft != null) parts.push(Number(obj.depth_ft).toLocaleString() + ' ft');
+      parts.push(obj.pass_est);
+      return [obj.title + ' · Confidence: ' + obj.score + '/100 (' + obj.tier + ')', parts.join(' · '), 'Click for score breakdown'];
+    }
+    if (kind === 'temp') {
+      var live = obj.source_kind === 'live_nowsst';
+      var rng = (obj.cold_f != null && obj.warm_f != null) ? Math.round(obj.cold_f) + '°F → ' + Math.round(obj.warm_f) + '°F · ' : '';
+      return [(live ? 'Live Temp Break' : 'Basin SST Break') + ' · ' + obj.peak_break_f.toFixed(1) + '°F / 5 nm',
+        rng + obj.len_nm + ' nm', 'Click for details'];
+    }
+    if (kind === 'color') {
+      var jump = (obj.low_chl != null && obj.high_chl != null) ? obj.low_chl.toFixed(2) + ' → ' + obj.high_chl.toFixed(2) + ' mg/m³ · ' : '';
+      return [obj.color_label, jump + obj.len_nm + ' nm', 'Click for details'];
+    }
+    if (kind === 'weed') {
+      return [obj.tier + ' · ' + obj.len_nm + ' nm', obj.scan_est + (obj.sar_matched ? ' · Matched to SAR seam' : ''), 'Click for details'];
+    }
+    return null;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function formatBreakdownHtml(f) {
+    var sb = f.score_breakdown || {};
+    var rows = [
+      ['SAR Signal', sb.sar],
+      ['Convergence', sb.convergence],
+      ['Water Temp', sb.water_temp],
+      ['Live Color', sb.live_color],
+      ['Bottom', sb.bottom],
+      ['Weedline', sb.weedline],
+    ];
+    var html = '<table class="fe-bd-table">';
+    for (var i = 0; i < rows.length; i++) {
+      var lbl = rows[i][0], obj = rows[i][1] || { pts: 0, max: 0, note: '' };
+      var cls = obj.pts > 0 ? 'fe-pts-pos' : 'fe-pts-zero';
+      html += '<tr><td class="fe-bd-lbl">' + esc(lbl) + '</td>' +
+        '<td class="' + cls + '">+' + obj.pts + '/' + obj.max + '</td>' +
+        '<td class="fe-bd-note">' + esc(obj.note) + '</td></tr>';
+    }
+    html += '</table>';
+    if (f.play_tip) html += '<div class="fe-play-tip"><b>Play:</b> ' + esc(f.play_tip) + '</div>';
+    return html;
+  }
+
+  // =========================================================================
+  // OPENLAYERS & UI CONTROLLER (runs inside fishedge-site browser environment)
+  // =========================================================================
+
+  function init(config) {
+    config = config || {};
+    var ol = global.ol;
+    var map = config.map;
+    if (!ol || !map) return null;
+
+    var region = config.region || (global.REGION_ID === 'usec_south' ? 'usec_south' : 'usec_md');
+    var dataUrl = config.dataUrl || ('/dashboard/data/' + region + '/briefing/briefing-latest.json');
+    var archive = false, alive = true, controls, timer, serial = 0;
+    var payloadCache = null;
+    var fetchedAtMs = 0;
+    var REFRESH_MS = (config.refreshMinutes || 15) * 60000;
+    var activePassId = 'all';
+    var showColorBreaks = true;
+    var showTempBreaks = true;
+    var showWeedlines = true;
+    var showFronts = true;
+    var layerPanel = null;
+    var countsListener = (typeof config.onCounts === 'function') ? config.onCounts : null;
+
+    var cbSource = new ol.source.Vector();
+    var cbLayer = new ol.layer.Vector({
+      source: cbSource,
+      zIndex: ZINDEX_COLOR_BREAKS,
+      style: new ol.style.Style({
+        stroke: new ol.style.Stroke({ color: '#059669', width: 2.4, lineCap: 'round' }),
+      }),
+    });
+    cbLayer.set('briefingLayerKind', 'color');
+    map.addLayer(cbLayer);
+
+    var source = new ol.source.Vector();
+    var layer = new ol.layer.Vector({
+      source: source,
+      zIndex: ZINDEX_FRONTS,
+      style: function (feat) {
+        var f = feat.get('briefingFront');
+        if (!f) return null;
+        var st = f.score >= 70 ? STYLE_TIERS.High : (f.score >= 45 ? STYLE_TIERS.Medium : STYLE_TIERS.Low);
+        var cld = f.score_breakdown && f.score_breakdown.live_color && f.score_breakdown.live_color.chl_clouded;
+        return new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: st.color,
+            width: st.width,
+            lineDash: cld && f.score < 45 ? [6, 4] : undefined,
+          }),
+        });
+      },
+    });
+    layer.set('briefingLayerKind', 'sar');
+    map.addLayer(layer);
+
+    var tbSource = new ol.source.Vector();
+    var tbLayer = new ol.layer.Vector({
+      source: tbSource,
+      zIndex: ZINDEX_TEMP_BREAKS,
+      style: function (feat) {
+        var b = feat.get('briefingTempBreak');
+        if (!b) return null;
+        if (b.source_kind === 'live_nowsst') {
+          var isStrong = b.peak_break_f >= 3.0;
+          return new ol.style.Style({
+            stroke: new ol.style.Stroke({
+              color: isStrong ? '#ef4444' : '#f97316',
+              width: isStrong ? 3.0 : 2.2,
+              lineCap: 'round',
+            }),
+          });
+        }
+        return new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: '#fb7185',
+            width: 2.0,
+            lineDash: [6, 4],
+            lineCap: 'round',
+          }),
+        });
+      },
+    });
+    tbLayer.set('briefingLayerKind', 'temp');
+    map.addLayer(tbLayer);
+
+    var wlSource = new ol.source.Vector();
+    var wlLayer = new ol.layer.Vector({
+      source: wlSource,
+      zIndex: ZINDEX_WEEDLINES,
+      style: function (feat) {
+        var w = feat.get('briefingWeedline');
+        if (!w) return null;
+        var st = STYLE_WEEDLINE[w.tier] || STYLE_WEEDLINE['Likely Weedline'];
+        return new ol.style.Style({
+          stroke: new ol.style.Stroke({
+            color: st.color,
+            width: st.width,
+            lineCap: 'round',
+          }),
+        });
+      },
+    });
+    wlLayer.set('briefingLayerKind', 'weed');
+    map.addLayer(wlLayer);
+
+    function renderColorBreaks() {
+      cbSource.clear();
+      cbLayer.setVisible(showColorBreaks);
+      if (!showColorBreaks || !payloadCache || !Array.isArray(payloadCache.color_breaks)) return;
+      payloadCache.color_breaks.forEach(function (c) {
+        var geom = new ol.geom.LineString(c.coords).transform('EPSG:4326', map.getView().getProjection());
+        var feat = new ol.Feature({ geometry: geom });
+        feat.set('briefingColorBreak', c);
+        cbSource.addFeature(feat);
+      });
+    }
+
+    function renderTempBreaks() {
+      tbSource.clear();
+      tbLayer.setVisible(showTempBreaks);
+      if (!showTempBreaks || !payloadCache || !Array.isArray(payloadCache.temp_breaks)) return;
+      payloadCache.temp_breaks.forEach(function (b) {
+        var geom = new ol.geom.LineString(b.coords).transform('EPSG:4326', map.getView().getProjection());
+        var feat = new ol.Feature({ geometry: geom });
+        feat.set('briefingTempBreak', b);
+        tbSource.addFeature(feat);
+      });
+    }
+
+    function renderWeedlines() {
+      wlSource.clear();
+      wlLayer.setVisible(showWeedlines);
+      if (!showWeedlines || !payloadCache || !Array.isArray(payloadCache.weedlines)) return;
+      payloadCache.weedlines.forEach(function (w) {
+        var geom = new ol.geom.LineString(w.coords).transform('EPSG:4326', map.getView().getProjection());
+        var feat = new ol.Feature({ geometry: geom });
+        feat.set('briefingWeedline', w);
+        wlSource.addFeature(feat);
+      });
+    }
+
+    function renderFronts(passId) {
+      activePassId = passId || 'all';
+      source.clear();
+      layer.setVisible(showFronts);
+      if (!payloadCache || !Array.isArray(payloadCache.fronts)) return;
+      payloadCache.fronts.forEach(function (f) {
+        if (activePassId !== 'all' && String(f.pass_id) !== String(activePassId)) return;
+        var geom = new ol.geom.LineString(f.coords).transform('EPSG:4326', map.getView().getProjection());
+        var feat = new ol.Feature({ geometry: geom });
+        feat.set('briefingFront', f);
+        source.addFeature(feat);
+      });
+    }
+
+    // Per-layer counts for the product panel. Each edge type is a separate
+    // map layer, so the panel reports each one on its own.
+    function layerCounts() {
+      var p = payloadCache || {};
+      var tb = Array.isArray(p.temp_breaks) ? p.temp_breaks : [];
+      var live = 0;
+      for (var i = 0; i < tb.length; i++) if (tb[i].source_kind === 'live_nowsst') live++;
+      var sstMeta = (p.data_freshness && p.data_freshness.sst) || {};
+      return {
+        sar: Array.isArray(p.fronts) ? p.fronts.length : 0,
+        temp: tb.length,
+        tempLive: live,
+        tempBasin: tb.length - live,
+        color: Array.isArray(p.color_breaks) ? p.color_breaks.length : 0,
+        weed: Array.isArray(p.weedlines) ? p.weedlines.length : 0,
+        generated: p.generated_est || null,
+        sarAvailable: !!(p.data_freshness && p.data_freshness.sar &&
+                         p.data_freshness.sar.status !== 'unavailable'),
+        chlAvailable: !!(p.data_freshness && p.data_freshness.chl_nowchl &&
+                         p.data_freshness.chl_nowchl.status !== 'unavailable'),
+        sstCoveragePct: (typeof sstMeta.coverage_pct === 'number') ? sstMeta.coverage_pct : null,
+        sstTimestamp: sstMeta.timestamp_est || null,
+      };
+    }
+
+    function notifyCounts() {
+      var c = layerCounts();
+      if (layerPanel) {
+        var setText = function (key, value) {
+          var el = layerPanel.querySelector('[data-count="' + key + '"]');
+          if (el) el.textContent = value;
+        };
+        setText('sar', c.sar);
+        setText('temp', c.temp);
+        setText('color', c.color);
+        setText('weed', c.weed);
+        var note = layerPanel.querySelector('[data-note]');
+        if (note) {
+          var bits = [];
+          if (c.generated) bits.push('Generated ' + c.generated);
+          if (!c.sarAvailable) bits.push('SAR radar not connected this cycle');
+          // A layer with no edges because its source barely covered the water
+          // is a different fact from a layer with no edges because there were
+          // none. Say which one it is.
+          if (c.temp === 0 && c.sstCoveragePct != null && c.sstCoveragePct < 25) {
+            bits.push('SST grid only ' + Math.round(c.sstCoveragePct) + '% covered \u2014 no temp edges this cycle');
+          } else if (c.color === 0 && c.chlAvailable) {
+            bits.push('No color edges found in the clear-sky part of the last hour');
+          }
+          note.textContent = bits.join(' \u00b7 ');
+        }
+        if (!c.sarAvailable) {
+          var sarBox = layerPanel.querySelector('input[data-layer="sar"]');
+          if (sarBox && sarBox.checked) {
+            sarBox.checked = false;
+            showFronts = false;
+            applyVisibility();
+          }
+        }
+      }
+      if (!countsListener) return;
+      try { countsListener(c); } catch (_) {}
+    }
+
+    function ensureData(force) {
+      if (payloadCache && !force && (Date.now() - fetchedAtMs) < REFRESH_MS) return Promise.resolve(payloadCache);
+      var sep = dataUrl.indexOf('?') >= 0 ? '&' : '?';
+      return fetch(dataUrl + sep + 't=' + Math.floor(Date.now() / REFRESH_MS), { cache: 'no-cache' }).then(function (r) {
+        if (!r.ok) throw new Error('Briefing HTTP ' + r.status);
+        return r.json();
+      }).then(function (json) {
+        if (!alive || json.schema_version !== '1.3.0' || json.region !== region ||
+            !Array.isArray(json.fronts) || !Number.isFinite(Date.parse(json.generated_utc))) throw Error('Invalid regional briefing');
+        payloadCache = json;
+        fetchedAtMs = Date.now();
+        renderColorBreaks();
+        renderFronts(activePassId);
+        renderTempBreaks();
+        renderWeedlines();
+        notifyCounts();
+        return json;
+      });
+    }
+
+    function applyVisibility() {
+      layer.setVisible(showFronts);
+      cbLayer.setVisible(showColorBreaks);
+      tbLayer.setVisible(showTempBreaks);
+      wlLayer.setVisible(showWeedlines);
+    }
+
+    function getMapBbox4326() {
+      var ext = map.getView().calculateExtent(map.getSize());
+      return ol.proj.transformExtent(ext, map.getView().getProjection(), 'EPSG:4326');
+    }
+
+    function getBoatPos() {
+      try {
+        var raw = localStorage.getItem('fishedge_locate_last_position');
+        if (!raw) return null;
+        var parsed = JSON.parse(raw);
+        if (parsed && Number.isFinite(parsed.lon) && Number.isFinite(parsed.lat) &&
+            Math.abs(Date.now() - parsed.timestamp) < 900000) return parsed;
+      } catch (_) {}
+      return null;
+    }
+
+    function mountUi() {
+
+      var drawer = document.createElement('aside');
+      drawer.id = 'fe-briefing-drawer';
+      drawer.setAttribute('aria-label', 'Fishing Briefing');
+      document.body.appendChild(drawer);
+
+      // The layer switches live ON THE MAP, next to the overlays they control.
+      // The briefing is a map product: the text briefing is secondary.
+      layerPanel = document.createElement('div');
+      layerPanel.id = 'fe-briefing-layers';
+      layerPanel.setAttribute('aria-label', 'Briefing layers');
+      layerPanel.innerHTML =
+        '<div class="fe-bl-title">BRIEFING LAYERS</div>' +
+        '<label class="fe-bl-row"><input type="checkbox" data-layer="sar" checked><span class="fe-bl-box"></span>' +
+          '<span class="fe-bl-dot fe-bl-sar"></span><span class="fe-bl-name">SAR Front Edges</span><span class="fe-bl-count" data-count="sar">0</span></label>' +
+        '<label class="fe-bl-row"><input type="checkbox" data-layer="temp" checked><span class="fe-bl-box"></span>' +
+          '<span class="fe-bl-dot fe-bl-temp"></span><span class="fe-bl-name">Temperature Breaks</span><span class="fe-bl-count" data-count="temp">0</span></label>' +
+        '<label class="fe-bl-row"><input type="checkbox" data-layer="color" checked><span class="fe-bl-box"></span>' +
+          '<span class="fe-bl-dot fe-bl-color"></span><span class="fe-bl-name">Color Breaks</span><span class="fe-bl-count" data-count="color">0</span></label>' +
+        '<label class="fe-bl-row"><input type="checkbox" data-layer="weed" checked><span class="fe-bl-box"></span>' +
+          '<span class="fe-bl-dot fe-bl-weed"></span><span class="fe-bl-name">Weedlines</span><span class="fe-bl-count" data-count="weed">0</span></label>' +
+        '<div class="fe-bl-legend">' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#00f5ff"></span>SAR front edge</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#ef4444"></span>Temp break (live)</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#fb7185"></span>Temp break (basin SST)</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#10b981"></span>Chlorophyll color edge</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#facc15"></span>Floating weedline</div>' +
+        '</div>' +
+        '<div class="fe-bl-note" data-note=""></div>' +
+        '<button type="button" class="fe-bl-text-btn" data-action="text">Open briefing text</button>';
+      var mapHost = map.getTargetElement ? map.getTargetElement() : null;
+      if (mapHost) {
+        if (!mapHost.style.position) mapHost.style.position = 'relative';
+        mapHost.appendChild(layerPanel);
+      } else {
+        document.body.appendChild(layerPanel);
+      }
+      layerPanel.querySelectorAll('input[data-layer]').forEach(function (box) {
+        box.addEventListener('change', function () {
+          setLayerVisible(box.getAttribute('data-layer'), box.checked);
+        });
+      });
+      layerPanel.querySelector('[data-action="text"]').addEventListener('click', function () {
+        open(true);
+      });
+
+      var scope = 'view';
+      function drawDrawer() {
+        const request = ++serial;
+        ensureData().then(function (data) {
+          if (!alive || request !== serial) return;
+          applyVisibility();
+          var boatPos = getBoatPos();
+          var rep = synthesizeBriefing(data, {
+            scope: scope,
+            passId: activePassId,
+            viewBbox: getMapBbox4326(),
+            boatPos: boatPos,
+            limit: 8,
+          });
+          var passOpts = '<option value="all">All Recent Passes</option>' +
+            (data.passes || []).map(function (p) {
+              return '<option value="' + esc(p.id) + '"' + (String(activePassId) === String(p.id) ? ' selected' : '') + '>' + esc(p.est_label) + '</option>';
+            }).join('');
+
+          var cards = rep.targets.map(function (f, i) {
+            var bg = f.score >= 70 ? '#0f766e' : (f.score >= 45 ? '#b45309' : '#475569');
+            var brk = f.temp_break_f_5nm ? (' · ' + f.temp_break_f_5nm.toFixed(1) + '°F break') : '';
+            var eddyStr = f.near_eddy ? (' · near ' + f.near_eddy) : '';
+            return '<div class="fe-card">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center">' +
+                '<b>T' + (i + 1) + ' · ' + esc(f.title) + '</b>' +
+                '<span class="fe-badge" style="background:' + bg + ';color:#fff">' + f.score + '/100 · ' + esc(f.tier) + '</span>' +
+              '</div>' +
+              '<div style="color:#94a3b8;font-size:12px;margin:4px 0">' +
+                f.len_nm + ' nm' + esc(brk) + ' · ' + f.depth_ft.toLocaleString() + ' ft · ' + f.wind_kt + ' kt ' + esc(f.wind_from) + esc(eddyStr) + '<br>' +
+                esc(f.pass_est) + ' · ' + esc(f.weedline_drift) +
+              '</div>' +
+              '<div style="display:flex;gap:8px;margin-top:6px">' +
+                '<button type="button" class="fe-focus" data-lon="' + f.mid[0] + '" data-lat="' + f.mid[1] + '">Focus Map</button>' +
+                '<details style="flex:1"><summary style="cursor:pointer;color:#38bdf8">Why this score?</summary>' + formatBreakdownHtml(f) + '</details>' +
+              '</div></div>';
+          }).join('');
+
+          var wlCards = (showWeedlines && rep.weedlines.length)
+            ? '<div style="margin-top:10px;font-weight:700;color:#facc15;font-size:12.5px">Floating Weedlines (' + rep.counts.weedlines + ')</div>' +
+              rep.weedlines.map(function (w, i) {
+                var wBg = w.tier === 'Confirmed Weedline' ? '#a16207' : '#3f6212';
+                var coverTxt = w.mean_fc >= 0.15 ? 'Dense mat' : (w.mean_fc >= 0.05 ? 'Moderate line' : 'Scattered weed');
+                var matchTxt = w.sar_matched ? ' · Matched to SAR seam' : '';
+                return '<div class="fe-card" style="border-color:#854d0e">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center">' +
+                    '<b>W' + (i + 1) + ' · ' + esc(w.tier) + '</b>' +
+                    '<span class="fe-badge" style="background:' + wBg + ';color:#fef9c3">' + w.len_nm + ' nm</span>' +
+                  '</div>' +
+                  '<div style="color:#94a3b8;font-size:12px;margin:4px 0">' +
+                    coverTxt + matchTxt + ' · ' + esc(w.scan_est) + (w.near_eddy ? ' · near ' + esc(w.near_eddy) : '') +
+                  '</div>' +
+                  '<div style="font-size:12px;color:#cbd5e1">' + esc(w.play_tip) + '</div>' +
+                  '<button type="button" class="fe-focus" style="margin-top:5px" data-lon="' + w.mid[0] + '" data-lat="' + w.mid[1] + '">Focus Map</button>' +
+                '</div>';
+              }).join('')
+            : '';
+
+          var breakChips =
+            '<div style="margin:4px 0 6px 0">' +
+              '<span class="fe-chip" style="border-color:#00f5ff;color:#67e8f9">SAR Fronts: ' + rep.counts.total + '</span>' +
+              '<span class="fe-chip" style="border-color:#ef4444;color:#fca5a5">Temp Breaks: ' + rep.counts.liveTempBreaks + ' live / ' + rep.counts.basinTempBreaks + ' basin</span>' +
+              '<span class="fe-chip" style="border-color:#10b981;color:#6ee7b7">Color Breaks: ' + rep.counts.colorBreaks + '</span>' +
+              '<span class="fe-chip" style="border-color:#facc15;color:#fef08a">Weedlines: ' + rep.counts.weedlines + '</span>' +
+            '</div>';
+
+          var eddyChips = rep.eddies.length
+            ? '<div style="margin:4px 0 6px 0"><div style="font-size:11.5px;color:#94a3b8;margin-bottom:2px">Active Eddies in View</div>' +
+                rep.eddies.map(function (e) {
+                  var ec = e.polarity === 'Warm Eddy' ? '#f87171' : '#60a5fa';
+                  var wks = Math.max(1, Math.round(e.age_days / 7));
+                  return '<span class="fe-chip" style="border-color:' + ec + ';color:' + ec + '">' +
+                    esc(e.eddy_id) + ' · ' + e.sst_f.toFixed(0) + '°F · ' + e.speed_kt.toFixed(1) + ' kt · ~' + wks + 'w</span>';
+                }).join('') +
+              '</div>'
+            : '';
+
+          drawer.innerHTML = (archive ? '<div class="fe-notice fe-notice-archive">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
+            '<div class="fe-head">' +
+              '<div><h3>Fishing Briefing</h3><div class="fe-sub">Generated ' + esc(data.generated_est) + '</div></div>' +
+              '<button type="button" id="fe-briefing-close" class="fe-close" aria-label="Close briefing">×</button>' +
+            '</div>' +
+            '<div class="fe-controls">' +
+              '<button type="button" class="fe-scope" data-scope="view">Current View</button>' +
+              (boatPos ? '<button type="button" class="fe-scope" data-scope="boat">Near Boat (40 nm)</button>' : '') +
+              '<button type="button" class="fe-scope" data-scope="region">Full Region</button>' +
+              '<label style="color:#00f5ff"><input type="checkbox" id="fe-sar-toggle"' + (showFronts ? ' checked' : '') + '> SAR Fronts</label>' +
+              '<label style="color:#fca5a5"><input type="checkbox" id="fe-tb-toggle"' + (showTempBreaks ? ' checked' : '') + '> Temp Breaks</label>' +
+              '<label style="color:#6ee7b7"><input type="checkbox" id="fe-cb-toggle"' + (showColorBreaks ? ' checked' : '') + '> Color Breaks</label>' +
+              '<label style="color:#facc15"><input type="checkbox" id="fe-wl-toggle"' + (showWeedlines ? ' checked' : '') + '> Weedlines</label>' +
+              '<select id="fe-pass-sel" style="flex:1;min-width:150px">' + passOpts + '</select>' +
+            '</div>' +
+            (rep.staleNotice ? '<div class="fe-notice fe-notice-stale">' + esc(rep.staleNotice) + '</div>' : '') +
+            '<p style="margin:6px 0">' + esc(rep.headline) + '</p>' +
+            breakChips +
+            (rep.cloudNotice ? '<div class="fe-notice fe-notice-warn">' + esc(rep.cloudNotice) + '</div>' : '') +
+            (rep.sstNotice ? '<div class="fe-notice fe-notice-info">' + esc(rep.sstNotice) + '</div>' : '') +
+            (rep.weedlineNotice ? '<div class="fe-notice fe-notice-weed">' + esc(rep.weedlineNotice) + '</div>' : '') +
+            eddyChips +
+            wlCards +
+            cards;
+
+          drawer.querySelector('#fe-briefing-close').onclick = close;
+          drawer.querySelector('#fe-sar-toggle').onchange = function (ev) {
+            showFronts = !!ev.target.checked;
+            applyVisibility();
+          };
+          drawer.querySelector('#fe-tb-toggle').onchange = function (ev) {
+            showTempBreaks = !!ev.target.checked;
+            renderTempBreaks();
+          };
+          drawer.querySelector('#fe-cb-toggle').onchange = function (ev) {
+            showColorBreaks = !!ev.target.checked;
+            renderColorBreaks();
+          };
+          drawer.querySelector('#fe-wl-toggle').onchange = function (ev) {
+            showWeedlines = !!ev.target.checked;
+            renderWeedlines();
+            drawDrawer();
+          };
+          drawer.querySelector('#fe-pass-sel').onchange = function (ev) {
+            renderFronts(ev.target.value);
+            drawDrawer();
+          };
+          drawer.querySelectorAll('.fe-scope').forEach(function (b) {
+            b.onclick = function () { scope = b.dataset.scope; drawDrawer(); };
+          });
+          drawer.querySelectorAll('.fe-focus').forEach(function (b) {
+            b.onclick = function () {
+              var center = ol.proj.fromLonLat([Number(b.dataset.lon), Number(b.dataset.lat)]);
+              map.getView().animate({ center: center, zoom: Math.max(map.getView().getZoom() || 7, 9), duration: 400 });
+            };
+          });
+          drawer.querySelectorAll('.fe-scope').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
+        }).catch(function (err) {
+          if (!alive || request !== serial) return;
+          layers.forEach(l => l.setVisible(false));
+          drawer.innerHTML = '<div class="fe-head"><h3>Fishing Briefing</h3><button type="button" id="dismiss" class="fe-close" aria-label="Close">×</button></div>' +
+            '<p class="fe-empty">No current briefing is published for this region yet.</p>' +
+            '<button type="button" id="retry">Try again</button>';
+          drawer.querySelector('#dismiss').onclick = close;
+          drawer.querySelector('#retry').onclick = open;
+        });
+      }
+
+      const layers = [layer, cbLayer, tbLayer, wlLayer];
+      function close() {
+        ++serial; clearInterval(timer);
+        drawer.style.display = tip.style.display = 'none';
+        if (layerPanel) layerPanel.classList.remove('fe-bl-visible');
+        layers.forEach(l => l.setVisible(false));
+        if (typeof config.onClose === 'function') config.onClose();
+        if (archive) { archive = false; payloadCache = null; dataUrl = config.dataUrl || '/dashboard/data/' + region + '/briefing/briefing-latest.json'; activePassId = 'all'; }
+      }
+      var panelOpen = false;
+      // open(false) = map-overlay mode: the edge layers are the product and the
+      // text drawer stays closed until the captain asks for it. open(true) shows
+      // the full text briefing as well.
+      function open(showPanel) {
+        clearInterval(timer);
+        panelOpen = showPanel !== false;
+        if (layerPanel) layerPanel.classList.add('fe-bl-visible');
+        if (panelOpen) {
+          drawer.style.display = 'block';
+          drawer.textContent = 'Loading fishing briefing…';
+          drawDrawer();
+        } else {
+          ensureData().then(function () {
+            if (!alive) return;
+            applyVisibility();
+          }).catch(function () {});
+        }
+        if (!archive) {
+          timer = setInterval(function () {
+            if (panelOpen) drawDrawer();
+            else ensureData(true);
+          }, REFRESH_MS);
+        }
+      }
+      controls = {
+        region: region,
+        open: open,
+        showPanel: function (on) { if (on) open(true); else { panelOpen = false; drawer.style.display = 'none'; } },
+        isPanelOpen: function () { return panelOpen; },
+        close: close,
+        destroy() { alive = false; close(); drawer.remove(); tip.remove(); if (layerPanel) layerPanel.remove(); layers.forEach(l => map.removeLayer(l)); },
+      };
+      var HIT_OPTS = { hitTolerance: 6 }; // thin 1.5–3 px lines are hard to tap otherwise
+
+      // Fishing-only hover tooltip (pointermove): fronts, temp/color breaks, weedlines only
+      var tip = document.createElement('div');
+      tip.id = 'fe-briefing-tip';
+      tip.style.display = 'none';
+      var tipHost = map.getTargetElement ? map.getTargetElement() : null;
+      if (tipHost) { if (!tipHost.style.position) tipHost.style.position = 'relative'; tipHost.appendChild(tip); }
+      map.on('pointermove', function (evt) {
+        if (!tipHost || evt.dragging) { tip.style.display = 'none'; return; }
+        var found = null;
+        map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
+          if (lyr === wlLayer) found = ['weed', ft.get('briefingWeedline')];
+          else if (lyr === tbLayer) found = ['temp', ft.get('briefingTempBreak')];
+          else if (lyr === layer) found = ['front', ft.get('briefingFront')];
+          else if (lyr === cbLayer) found = ['color', ft.get('briefingColorBreak')];
+          return found;
+        }, HIT_OPTS);
+        var lines = found ? tooltipLines(found[0], found[1]) : null;
+        if (!lines) { tip.style.display = 'none'; tipHost.style.cursor = ''; return; }
+        tip.innerHTML = '<b>' + esc(lines[0]) + '</b><br>' + esc(lines[1]) + '<br><i style="color:#94a3b8">' + esc(lines[2]) + '</i>';
+        tip.style.left = (evt.pixel[0] + 14) + 'px';
+        tip.style.top = (evt.pixel[1] + 14) + 'px';
+        tip.style.display = 'block';
+        tipHost.style.cursor = 'pointer';
+      });
+
+      // Map singleclick breakdown card (top-down: Weedlines -> Temp Breaks -> SAR Fronts -> Color Breaks)
+      map.on('singleclick', function (evt) {
+        var hitWl = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
+          return lyr === wlLayer ? ft.get('briefingWeedline') : null;
+        }, HIT_OPTS);
+        if (hitWl) {
+          drawer.style.display = 'block';
+          var coverTxt = hitWl.mean_fc >= 0.15 ? 'Dense weed mat' : (hitWl.mean_fc >= 0.05 ? 'Moderate weed line' : 'Scattered weed');
+          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
+            '<div style="display:flex;justify-content:space-between;align-items:center">' +
+              '<b style="font-size:14px;color:#facc15">' + esc(hitWl.tier) + ' (' + hitWl.len_nm + ' nm)</b>' +
+              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
+            '</div>' +
+            '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' +
+              coverTxt + ' · ' + esc(hitWl.scan_est) +
+              (hitWl.sar_matched ? ' · Matched to SAR seam' : '') +
+              (hitWl.near_eddy ? ' · near ' + esc(hitWl.near_eddy) : '') +
+            '</div>' +
+            '<div class="fe-play-tip"><b>Play:</b> ' + esc(hitWl.play_tip) + '</div>';
+          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
+          return;
+        }
+        var hitTb = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
+          return lyr === tbLayer ? ft.get('briefingTempBreak') : null;
+        }, HIT_OPTS);
+        if (hitTb) {
+          drawer.style.display = 'block';
+          var tbTitle = hitTb.source_kind === 'live_nowsst' ? 'Live Temp Break' : 'Basin SST Break';
+          var ageTxt = hitTb.source_kind === 'live_nowsst'
+            ? (hitTb.age_h != null ? (hitTb.age_h < 1 ? Math.round(hitTb.age_h * 60) + ' min old' : hitTb.age_h.toFixed(1) + ' h old') : 'Live SST')
+            : 'Outside 5-min SST coverage (basin SST)';
+          var rngTxt = (hitTb.cold_f != null && hitTb.warm_f != null) ? (Math.round(hitTb.cold_f) + '°F → ' + Math.round(hitTb.warm_f) + '°F · ') : '';
+          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
+            '<div style="display:flex;justify-content:space-between;align-items:center">' +
+              '<b style="font-size:14px;color:#fca5a5">' + esc(tbTitle) + ' · ' + hitTb.peak_break_f.toFixed(1) + '°F / 5 nm</b>' +
+              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
+            '</div>' +
+            '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' +
+              esc(rngTxt) + hitTb.len_nm + ' nm · ' + esc(ageTxt) +
+            '</div>' +
+            '<div class="fe-play-tip"><b>Play:</b> Work the warm side of the temp wall where current stacks bait; confirm exact break on boat gauge.</div>';
+          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
+          return;
+        }
+        var hit = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
+          return lyr === layer ? ft.get('briefingFront') : null;
+        }, HIT_OPTS);
+        if (hit) {
+          drawer.style.display = 'block';
+          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
+            '<div style="display:flex;justify-content:space-between;align-items:center">' +
+              '<b style="font-size:14px">' + esc(hit.title) + ' — ' + hit.score + '/100 (' + esc(hit.tier) + ')</b>' +
+              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
+            '</div>' +
+            '<div style="color:#94a3b8;font-size:12px;margin:4px 0">' +
+              hit.len_nm + ' nm · ' + hit.depth_ft.toLocaleString() + ' ft · Wind ' + hit.wind_kt + ' kt ' + esc(hit.wind_from) + ' · ' + esc(hit.pass_est) +
+            '</div>' +
+            formatBreakdownHtml(hit);
+          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
+          return;
+        }
+        var hitCb = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
+          return lyr === cbLayer ? ft.get('briefingColorBreak') : null;
+        }, HIT_OPTS);
+        if (!hitCb) return;
+        drawer.style.display = 'block';
+        var jumpTxt = (hitCb.low_chl != null && hitCb.high_chl != null)
+          ? (hitCb.low_chl.toFixed(2) + ' → ' + hitCb.high_chl.toFixed(2) + ' mg/m³ (' + (hitCb.ratio != null ? hitCb.ratio.toFixed(1) + '× jump' : 'sharp edge') + ')')
+          : 'Sharp color transition';
+        drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
+          '<div style="display:flex;justify-content:space-between;align-items:center">' +
+            '<b style="font-size:14px;color:#6ee7b7">' + esc(hitCb.color_label) + ' (' + hitCb.len_nm + ' nm)</b>' +
+            '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
+          '</div>' +
+          '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' + esc(jumpTxt) + '</div>' +
+          '<div class="fe-play-tip"><b>Play:</b> Troll or drift along the cleaner water side where predators ambush bait pushed off the dirty edge.</div>';
+        drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
+      });
+    }
+
+    if (typeof document !== 'undefined') mountUi();
+    // Layer control surface for the product panel: one switch per edge type.
+    function setLayerVisible(kind, visible) {
+      if (kind === 'sar') showFronts = !!visible;
+      else if (kind === 'temp') showTempBreaks = !!visible;
+      else if (kind === 'color') showColorBreaks = !!visible;
+      else if (kind === 'weed') showWeedlines = !!visible;
+      else return false;
+      applyVisibility();
+      return true;
+    }
+
+    return {
+      ...controls, ensureData: ensureData,
+      renderColorBreaks: renderColorBreaks,
+      renderFronts: renderFronts,
+      renderTempBreaks: renderTempBreaks,
+      renderWeedlines: renderWeedlines,
+      setLayerVisible: setLayerVisible,
+      layerCounts: layerCounts,
+    };
+  }
+
+  var api = {
+    filterByBbox: filterByBbox,
+    segmentHitsBox: segmentHitsBox,
+    briefingAgeHours: briefingAgeHours,
+    tooltipLines: tooltipLines,
+    haversineNm: haversineNm,
+    rankTargets: rankTargets,
+    synthesizeBriefing: synthesizeBriefing,
+    formatBreakdownHtml: formatBreakdownHtml,
+    init: init,
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else global.FishEdgeBriefing = api;
+})(typeof window !== 'undefined' ? window : globalThis);

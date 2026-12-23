@@ -1,0 +1,324 @@
+/* =========================================================
+   FishEdge — Fishing Briefing panel
+   Follows the same conventions as dashboard/assets/css/captain-tools.css:
+   site CSS variables (--panel, --border, --fg), 1px panel borders, 10px radii,
+   the #00f5ff cyan accent and the #f46d25 amber accent used elsewhere on the
+   Captain's Dashboard. No build step, no new dependencies.
+   ========================================================= */
+
+#fe-briefing-drawer {
+  display: none;
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  bottom: 12px;
+  width: 400px;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  z-index: 10010;
+  background: var(--panel, #0a1929);
+  color: var(--fg, #edfaff);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  padding: 12px;
+  overflow-y: auto;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#fe-briefing-drawer h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #00f5ff;
+}
+
+#fe-briefing-drawer .fe-sub {
+  color: var(--fg-dim, #9fb6c6);
+  font-size: 12px;
+  margin: 2px 0 8px;
+}
+
+#fe-briefing-drawer button,
+#fe-briefing-drawer select {
+  background: #123246;
+  color: var(--fg, #edfaff);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+
+#fe-briefing-drawer button:hover,
+#fe-briefing-drawer select:hover {
+  border-color: #00f5ff;
+}
+
+#fe-briefing-drawer .fe-scope[aria-pressed="true"] {
+  color: #00f5ff;
+  border-color: #00f5ff;
+}
+
+#fe-briefing-drawer .fe-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+#fe-briefing-drawer .fe-close {
+  background: none;
+  border: none;
+  color: var(--fg-dim, #9fb6c6);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
+#fe-briefing-drawer .fe-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#fe-briefing-drawer .fe-controls label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#fe-briefing-drawer .fe-notice {
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  margin-bottom: 6px;
+  border: 1px solid transparent;
+}
+
+#fe-briefing-drawer .fe-notice-info { background: #0c2d48; border-color: #0284c7; color: #bae6fd; }
+#fe-briefing-drawer .fe-notice-warn { background: #451a03; border-color: #d97706; color: #fde68a; }
+#fe-briefing-drawer .fe-notice-stale { background: #3f1d1d; border-color: #ef4444; color: #fecaca; }
+#fe-briefing-drawer .fe-notice-weed { background: #1c1917; border-color: #854d0e; color: #fef08a; }
+#fe-briefing-drawer .fe-notice-archive { background: #713f12; border-color: #f59e0b; color: #fff7ed; }
+
+#fe-briefing-drawer .fe-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 8px;
+  padding: 9px 10px;
+  margin-top: 8px;
+}
+
+#fe-briefing-drawer .fe-card-weed { border-color: #854d0e; }
+
+#fe-briefing-drawer .fe-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 11.5px;
+  background: #1d4f91;
+  color: #fff;
+}
+
+#fe-briefing-drawer .fe-chip {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  margin: 2px 4px 2px 0;
+}
+
+#fe-briefing-drawer .fe-meta {
+  color: var(--fg-dim, #9fb6c6);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+#fe-briefing-drawer .fe-bd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border, #31546b);
+}
+
+#fe-briefing-drawer .fe-bd-lbl { padding: 3px 6px 3px 0; font-weight: 600; }
+#fe-briefing-drawer .fe-pts-pos { color: #2dd4bf; font-weight: 700; padding-right: 6px; }
+#fe-briefing-drawer .fe-pts-zero { color: #7f95a5; padding-right: 6px; }
+
+#fe-briefing-drawer .fe-play-tip { margin-top: 6px; font-size: 12px; color: #cbd5e1; }
+
+#fe-briefing-drawer .fe-empty { color: var(--fg-dim, #9fb6c6); font-size: 12.5px; }
+
+#fe-briefing-tip {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  z-index: 905;
+  background: rgba(10, 25, 41, 0.94);
+  color: var(--fg, #edfaff);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  max-width: 340px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  #fe-briefing-drawer {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 57dvh;
+    border-radius: 16px 16px 0 0;
+  }
+}
+
+/* ============================================================================
+ * Briefing layer panel - lives ON the map, next to the overlays it controls.
+ * Follows the captain-tools.css idiom: site CSS variables, same panel
+ * treatment, same border/radius language.
+ * ========================================================================== */
+#fe-briefing-layers {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 208px;
+  max-width: 250px;
+  padding: 10px 11px 11px;
+  background: var(--panel, #0a1929);
+  border: 1px solid var(--border, #31546b);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  color: var(--fg, #edfaff);
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#fe-briefing-layers.fe-bl-visible { display: flex; }
+
+#fe-briefing-layers .fe-bl-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--fg-dim, #9fb0c3);
+  margin-bottom: 2px;
+}
+
+#fe-briefing-layers .fe-bl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  line-height: 1.25;
+}
+#fe-briefing-layers .fe-bl-row:hover { background: rgba(29, 79, 145, 0.35); }
+#fe-briefing-layers .fe-bl-row input { display: none; }
+
+#fe-briefing-layers .fe-bl-box {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border: 1px solid var(--border, #31546b);
+  border-radius: 3px;
+  background: transparent;
+  position: relative;
+}
+#fe-briefing-layers .fe-bl-row input:checked ~ .fe-bl-box {
+  background: #1d4f91;
+  border-color: #1d4f91;
+}
+#fe-briefing-layers .fe-bl-row input:checked ~ .fe-bl-box::after {
+  content: "\2713";
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  position: absolute;
+  left: 2px;
+  top: -1px;
+}
+
+#fe-briefing-layers .fe-bl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#fe-briefing-layers .fe-bl-sar { background: #00f5ff; }
+#fe-briefing-layers .fe-bl-temp { background: #ef4444; }
+#fe-briefing-layers .fe-bl-color { background: #10b981; }
+#fe-briefing-layers .fe-bl-weed { background: #facc15; }
+
+#fe-briefing-layers .fe-bl-name {
+  flex: 1;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#fe-briefing-layers .fe-bl-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg-dim, #9fb0c3);
+  font-variant-numeric: tabular-nums;
+}
+
+#fe-briefing-layers .fe-bl-legend {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border, #31546b);
+  font-size: 10.5px;
+  color: var(--fg-dim, #9fb0c3);
+  line-height: 1.6;
+}
+#fe-briefing-layers .fe-bl-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top-width: 2px;
+  border-top-style: solid;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+#fe-briefing-layers .fe-bl-note {
+  font-size: 10.5px;
+  color: var(--fg-dim, #9fb0c3);
+  line-height: 1.45;
+}
+
+#fe-briefing-layers .fe-bl-text-btn {
+  margin-top: 6px;
+  padding: 7px 9px;
+  background: #132f40;
+  color: var(--fg, #edfaff);
+  border: 1px solid #426071;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+#fe-briefing-layers .fe-bl-text-btn:hover { border-color: #00f5ff; color: #00f5ff; }
+
+@media (max-width: 720px) {
+  #fe-briefing-layers { top: 8px; left: 8px; min-width: 176px; padding: 8px 9px 9px; }
+  #fe-briefing-layers .fe-bl-legend { display: none; }
+}

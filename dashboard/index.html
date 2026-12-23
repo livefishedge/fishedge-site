@@ -1159,7 +1159,10 @@
 .depth-options label,#menu-panel .depth-options label{display:flex;flex-direction:row;align-items:center;gap:5px;white-space:nowrap;cursor:pointer;min-height:32px;font-size:12px;font-weight:600}
 .depth-options input,#menu-panel .depth-options input{display:block;width:15px;height:15px;padding:0;margin:0;accent-color:#208bb8}
 .depth-options label:has(input:disabled){opacity:.5}
-</style></head>
+</style>
+<link rel="stylesheet" href="assets/css/fishing-briefing.css?v=20261223b">
+<script src="fishing-briefing.js?v=20261223b"></script>
+</head>
 <body>
 <!-- host for fishedge-locate-me button (rendered by /locate-me.js) -->
 <div id="fishedge-locate-host" style="position:fixed;top:8px;right:8px;z-index:1100;"></div>
@@ -1460,6 +1463,7 @@
   <div id="combined-controls">
     <div class="combined-section">
       <select id="combined-product-select" data-product="combined">
+        <option value="briefing">Briefing</option>
         <option value="combined">Captain's Dashboard</option>
         <option value="chl">Chlorophyll</option>
         <option value="sst">Temperature</option>
@@ -1469,7 +1473,7 @@
           <option value="bathy">Bathymetry</option>
       </select>
     </div>
-    <div class="combined-section">
+    <div class="combined-section" id="combined-layers-section">
       <label class="combined-toggle">
         <input type="checkbox" id="chk-combined-chl">
         <span class="box"></span>
@@ -1616,6 +1620,7 @@
   <div id="menu-panel">
       <label id="hamburger-product-label">
         <select id="hamburger-product-select" data-product="combined">
+          <option value="briefing">Briefing</option>
           <option value="combined">Captain's Dashboard</option>
           <option value="chl">Chlorophyll</option>
           <option value="sst">Temperature</option>
@@ -2444,11 +2449,14 @@ function currentLiveViewStateForMap(map) {
   return { centerLonLat: code === "EPSG:4326" ? center : ol.proj.transform(center, code, "EPSG:4326"), zoom, rotation: Number(view.getRotation?.() || 0) };
 }
 function syncProductSelectors() {
-  if (hamburgerProductSelect) hamburgerProductSelect.value = currentVar;
-  if (combinedProductSelect) combinedProductSelect.value = currentVar;
+  // While the Fishing Briefing panel is open it is the selected product, even
+  // though it draws on the Captain's Dashboard map.
+  const shown = briefingActive ? "briefing" : currentVar;
+  if (hamburgerProductSelect) hamburgerProductSelect.value = shown;
+  if (combinedProductSelect) combinedProductSelect.value = shown;
   [hamburgerProductSelect, combinedProductSelect]
     .filter(Boolean)
-    .forEach((el) => { el.dataset.product = currentVar; });
+    .forEach((el) => { el.dataset.product = shown; });
 }
 function applyViewStateToOlMap(map, fallbackExtent) {
   if (!map) return;
@@ -3214,6 +3222,49 @@ if (hamburgerToggle && hamburgerPanel) {
   });
 }
 
+// Fishing Briefing is a product like the others: it opens on the Captain's
+// Dashboard map. The product IS the map overlay - each edge type is its own
+// layer with its own switch and live count in the product panel. The written
+// briefing is secondary and only opens on request.
+var briefingPending = false;
+var briefingActive = false;
+
+function briefingDashboardLayerStack() {
+  return document.getElementById("combined-layers-section");
+}
+// While the Briefing product is open, its own layer stack replaces the
+// Captain's Dashboard stack. The switches themselves live on the map, next to
+// the overlays they control (see fishing-briefing.js).
+function setBriefingLayerPanelVisible(on) {
+  const stack = briefingDashboardLayerStack();
+  if (stack) stack.hidden = on;
+}
+function openBriefing() {
+  const map = window._combinedMap;
+  if (!map || currentVar !== "combined") return;
+  briefingPending = false;
+  if (map.briefing && map.briefing.region !== REGION_ID) map.briefing.destroy();
+  map.briefing ??= window.FishEdgeBriefing.init({
+    map,
+    region: REGION_ID,
+    onClose: () => { briefingActive = false; setBriefingLayerPanelVisible(false); syncProductSelectors(); },
+  });
+  // Overlay mode first: the map layers are the product. The text briefing is
+  // only opened when the captain asks for it.
+  map.briefing.open(false);
+}
+async function selectBriefingProduct() {
+  closeDashboardMenus();
+  setPlaying(false);
+  briefingPending = true;
+  if (currentVar !== "combined") await setCurrentVar("combined");
+  if (briefingPending) {
+    openBriefing();
+    briefingActive = true;
+    setBriefingLayerPanelVisible(true);
+    syncProductSelectors();
+  }
+}
 function closeDashboardMenus() {
   hamburgerPanel?.classList.remove("open");
   combinedControls?.classList.remove("open");
@@ -3255,7 +3306,12 @@ if (hamburgerRegionSelect) {
 if (hamburgerProductSelect) {
   hamburgerProductSelect.value = currentVar;
   hamburgerProductSelect.addEventListener("change", () => {
-    if (hamburgerProductSelect.value === "combined") {
+    if (hamburgerProductSelect.value === "briefing") {
+      selectBriefingProduct();
+    } else if (hamburgerProductSelect.value === "combined") {
+      briefingActive = false;
+      setBriefingLayerPanelVisible(false);
+      window._combinedMap?.briefing?.close();
       document.body.classList.add("combined-mode");
       hamburgerPanel?.classList.remove("open");
       setPlaying(false);
@@ -3394,6 +3450,13 @@ if (combinedProductSelect) {
   combinedProductSelect.value = currentVar;
   combinedProductSelect.addEventListener("change", async () => {
     const nextVar = combinedProductSelect.value;
+    if (nextVar === "briefing") {
+      await selectBriefingProduct();
+      return;
+    }
+    briefingActive = false;
+    setBriefingLayerPanelVisible(false);
+    window._combinedMap?.briefing?.close();
     setPlaying(false);
     combinedControls?.classList.remove("open");
     if (combinedOverlay) combinedOverlay.style.display = "none";
@@ -6580,7 +6643,7 @@ async function renderCombinedMode() {
   // Destroy previous instance if any
   if (window._combinedMap) {
     console.log("[combined] CLEANUP: disposing prev combined map");
-    try { window._combinedMap.dispose(); } catch (_) {}
+    try { window._combinedMap.briefing?.destroy(); window._combinedMap.dispose(); } catch (_) {}
     window._combinedMap.setTarget(undefined);
     window._combinedMap = null; // null BEFORE building new — so subsequent calls see a clean slate
     window._combinedLandLayer = null;
@@ -6617,6 +6680,7 @@ async function renderCombinedMode() {
     controls: ol.control.defaults.defaults({ zoom: true, attribution: false })
   });
   window._combinedMap = map;
+  if (briefingPending) requestAnimationFrame(openBriefing);
   window._combinedMapRef = map;
   window.fishedgeUnderwater?.attachMap?.(map);
   // Fishing grounds are a primary Captain's Dashboard layer. Keep them on
@@ -10185,10 +10249,11 @@ async function setCurrentVar(v, keepTime = true, keepRange = true) {
     : ((keepRange && viewState.hasRange) ? { x: viewState.xRange, y: viewState.yRange } : null);
 
   currentVar = v;
+  if (v !== "combined") briefingPending = false;
   // Reset combined map state when switching away from combined
   if (v !== "combined") {
     if (window._combinedMap) {
-      try { window._combinedMap.dispose(); } catch (_) {}
+      try { window._combinedMap.briefing?.destroy(); window._combinedMap.dispose(); } catch (_) {}
       window._combinedMap.setTarget(undefined);
       window._combinedMap = null;
       window._combinedLandLayer = null;
