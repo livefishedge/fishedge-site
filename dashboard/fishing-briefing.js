@@ -406,6 +406,7 @@
     const bait=extra('bait',65,outlined('#ffd23f',3.6));
     const eddy=extra('eddy',66,f=>{
       const e=f.get('briefingEddy');
+      if(f.get('trackedContour'))return outlined(e.polarity==='Warm Eddy'?'#fa7979':'#60a5fa',3);
       return new ol.style.Style({
         image:new ol.style.Circle({radius:6,fill:new ol.style.Fill({color:e.polarity==='Warm Eddy'?'#f87171':'#60a5fa'}),stroke:new ol.style.Stroke({color:'#102238',width:2})}),
         text:new ol.style.Text({text:e.eddy_id+' · '+e.polarity,offsetY:-16,font:'bold 12px sans-serif',fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#081a34',width:4})})
@@ -416,6 +417,10 @@
       (payloadCache.eddies||[]).forEach(e=>{
         const geom=new ol.geom.Point(e.center).transform('EPSG:4326',map.getView().getProjection());
         eddy.getSource().addFeature(new ol.Feature({geometry:geom,briefingEddy:e}));
+        if(e.contour?.length>=3){
+          const line=new ol.geom.LineString(e.contour).transform('EPSG:4326',map.getView().getProjection());
+          eddy.getSource().addFeature(new ol.Feature({geometry:line,briefingEddy:e,trackedContour:true}));
+        }
       });
     }
 
@@ -927,12 +932,12 @@
         if(c){title=c.color_label||'Color break';rows=[c.low_chl+' → '+c.high_chl+' mg/m³',c.ratio+'× chlorophyll change',c.len_nm+' nm long',payloadCache.data_freshness.chl_nowchl?.timestamp_est];}
         if(f){title=f.title;rows=[f.score+'/100 · '+f.tier+' confidence',f.len_nm+' nm long',f.depth_ft!=null?f.depth_ft+' ft deep':'',f.wind_kt!=null?'Wind '+f.wind_kt+' kt '+(f.wind_from||''):'',f.pass_est];}
         if(w){title=w.tier;rows=[w.len_nm+' nm long',w.scan_est,w.play_tip];}
-        if(e){title=e.eddy_id+' · '+e.polarity;rows=[e.sst_f!=null?'SST '+e.sst_f+' °F':'',e.speed_kt!=null?'Mean speed '+e.speed_kt+' kt':'',e.age_days!=null?'Age '+e.age_days+' days':'',e.tip];}
+        if(e){title=e.eddy_id+' · '+e.polarity;rows=[e.anchor?'MUNSTER anchor '+e.anchor+' UTC':'',e.radius_nm!=null?'Radius '+e.radius_nm+' nm':'',e.sst_f!=null?'SST '+e.sst_f+' °F':'',e.speed_kt!=null?'Mean speed '+e.speed_kt+' kt':'',e.age_days!=null?'Estimated age '+(e.censored?'at least ':'')+e.age_days+' days':'',e.age_note||'',e.tip];}
         if(!title)return;
         const key=t?'temp':c?'color':e?'eddy':w?'weed':isBait(f)?'bait':'sar';
         if(!archive && payloadCache.edge_times?.[key]){
           if(t||c)rows.pop();
-          rows.push('Observed '+new Date(payloadCache.edge_times[key]).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET');
+          rows.push(e?'Tracked through '+payloadCache.edge_times[key].slice(0,10)+' UTC':'Observed '+new Date(payloadCache.edge_times[key]).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET');
         }
         const pt=e?e.center:ol.proj.toLonLat(evt.coordinate,map.getView().getProjection());
         ++serial;panelOpen=false;stow(false);drawer.style.display='block';drawer.scrollTop=0;
