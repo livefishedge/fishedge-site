@@ -1160,8 +1160,8 @@
 .depth-options input,#menu-panel .depth-options input{display:block;width:15px;height:15px;padding:0;margin:0;accent-color:#208bb8}
 .depth-options label:has(input:disabled){opacity:.5}
 </style>
-<link rel="stylesheet" href="assets/css/fishing-briefing.css?v=20261223edges3">
-<script src="fishing-briefing.js?v=20261223edges3"></script>
+<link rel="stylesheet" href="assets/css/fishing-briefing.css?v=20261224menu1">
+<script src="fishing-briefing.js?v=20261224menu1"></script>
 </head>
 <body>
 <!-- host for fishedge-locate-me button (rendered by /locate-me.js) -->
@@ -3226,7 +3226,7 @@ if (hamburgerToggle && hamburgerPanel) {
 // Dashboard map. The product IS the map overlay - each edge type is its own
 // layer with its own switch and live count in the product panel. The written
 // briefing is secondary and only opens on request.
-var briefingPending = false;
+var briefingPending = false, briefingInitial = QUERY_PARAMS.has("edges");
 var briefingActive = false;
 
 function briefingDashboardLayerStack() {
@@ -3242,11 +3242,12 @@ function setBriefingLayerPanelVisible(on) {
 function openBriefing() {
   const map = window._combinedMap;
   if (!map || currentVar !== "combined") return;
-  briefingPending = false;
+  briefingPending = false; briefingActive = true; setBriefingLayerPanelVisible(true); syncProductSelectors();
   if (map.briefing && map.briefing.region !== REGION_ID) map.briefing.destroy();
+  if (map.briefing?.region !== REGION_ID) map.briefing = null;
   map.briefing ??= window.FishEdgeBriefing.init({
     map,
-    region: REGION_ID,
+    region: REGION_ID, bounds: BBOX.slice(), closeMenu: closeDashboardMenus,
     onClose: () => { briefingActive = false; setBriefingLayerPanelVisible(false); syncProductSelectors(); },
   });
   // Overlay mode first: the map layers are the product. The text briefing is
@@ -6680,7 +6681,7 @@ async function renderCombinedMode() {
     controls: ol.control.defaults.defaults({ zoom: true, attribution: false })
   });
   window._combinedMap = map;
-  if (QUERY_PARAMS.has("edges") && !briefingPending) requestAnimationFrame(() => selectBriefingProduct());
+  if (briefingInitial && !briefingPending) requestAnimationFrame(() => selectBriefingProduct()); briefingInitial = false;
   if (briefingPending) requestAnimationFrame(openBriefing);
   window._combinedMapRef = map;
   window.fishedgeUnderwater?.attachMap?.(map);
