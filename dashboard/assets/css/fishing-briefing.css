@@ -322,3 +322,10 @@
   #fe-briefing-layers { top: 8px; left: 8px; min-width: 176px; padding: 8px 9px 9px; }
   #fe-briefing-layers .fe-bl-legend { display: none; }
 }
+#fe-briefing-layers {top:56px;max-height:calc(100% - 90px);overflow:auto}
+#fe-briefing-layers a {text-align:center;text-decoration:none}
+@media(max-width:720px){
+ #fe-briefing-layers {top:auto;bottom:38px;max-height:25vh;left:8px;right:8px;max-width:none}
+ #fe-briefing-layers>* {flex-shrink:0}
+ #fe-briefing-layers .fe-bl-legend {display:none}
+}

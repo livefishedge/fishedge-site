@@ -295,7 +295,8 @@
 
     var region = config.region || (global.REGION_ID === 'usec_south' ? 'usec_south' : 'usec_md');
     var dataUrl = config.dataUrl || ('/dashboard/data/' + region + '/briefing/briefing-latest.json');
-    var archive = false, alive = true, controls, timer, serial = 0;
+    var archive = region === "usec_md" && new URLSearchParams(location.search).get("edges") === "example", alive = true, controls, timer, serial = 0;
+    if (archive) dataUrl = '/dashboard/briefing-example.json';
     var payloadCache = null;
     var fetchedAtMs = 0;
     var REFRESH_MS = (config.refreshMinutes || 15) * 60000;
@@ -512,6 +513,7 @@
       }).then(function (json) {
         if (!alive || json.schema_version !== '1.3.0' || json.region !== region ||
             !Array.isArray(json.fronts) || !Number.isFinite(Date.parse(json.generated_utc))) throw Error('Invalid regional briefing');
+        if (!layerPanel.classList.contains('fe-bl-visible')) throw Error('Closed');
         payloadCache = json;
         fetchedAtMs = Date.now();
         renderColorBreaks();
@@ -559,7 +561,9 @@
       layerPanel.id = 'fe-briefing-layers';
       layerPanel.setAttribute('aria-label', 'Briefing layers');
       layerPanel.innerHTML =
-        '<div class="fe-bl-title">BRIEFING LAYERS</div>' +
+        '<div class="fe-bl-title">' + (archive ? '<strong style="color:#ffca65">DEMO · DEC 2026 · NOT LIVE</strong>' : 'BRIEFING · LATEST') + '</div>' +
+        (region === 'usec_md' ? '<a class="fe-bl-text-btn" href="?region=usec_md&amp;var=combined&amp;edges=' + (archive ? 'latest">View latest observations' : 'example">Explore example edge map') + '</a>' : '') +
+        '<button class="fe-bl-text-btn" data-fit>Fit visible edges</button>' +
         '<label class="fe-bl-row"><input type="checkbox" data-layer="sar" checked><span class="fe-bl-box"></span>' +
           '<span class="fe-bl-dot fe-bl-sar"></span><span class="fe-bl-name">SAR Front Edges</span><span class="fe-bl-count" data-count="sar">0</span></label>' +
         '<label class="fe-bl-row"><input type="checkbox" data-layer="temp" checked><span class="fe-bl-box"></span>' +
@@ -584,6 +588,20 @@
       } else {
         document.body.appendChild(layerPanel);
       }
+      function fitEdges() {
+        var box = ol.extent.createEmpty(), size = map.getSize();
+        layers.forEach(function(l) {
+          if(l.getVisible() && l.getSource().getFeatures().length) ol.extent.extend(box,l.getSource().getExtent());
+        });
+        if(!size || ol.extent.isEmpty(box)) {
+          layerPanel.querySelector('[data-fit]').textContent='No visible edges · retry';
+          return;
+        }
+        layerPanel.querySelector('[data-fit]').textContent='Fit visible edges';
+        map.getView().fit(box,{padding:size[0]>720?[42,42,42,300]:[54,18,Math.round(size[1]*0.26)+56,18],maxZoom:10});
+        map.renderSync();
+      }
+      layerPanel.querySelector('[data-fit]').onclick=fitEdges;
       layerPanel.querySelectorAll('input[data-layer]').forEach(function (box) {
         box.addEventListener('change', function () {
           setLayerVisible(box.getAttribute('data-layer'), box.checked);
@@ -739,13 +757,22 @@
       }
 
       const layers = [layer, cbLayer, tbLayer, wlLayer];
+      // Suppress dashboard rasters and contours for this frame only, including
+      // layers added asynchronously. Leave the base chart and user settings intact.
+      function edgeChart(evt) {
+        evt.frameState.layerStatesArray.forEach(function(state,i,states) {
+          if (state.zIndex >= 8 && state.zIndex <= 16) states[i] = Object.assign({},state,{visible:false});
+        });
+      }
       function close() {
+        map.un('precompose',edgeChart);
+        map.render();
         ++serial; clearInterval(timer);
         drawer.style.display = tip.style.display = 'none';
         if (layerPanel) layerPanel.classList.remove('fe-bl-visible');
         layers.forEach(l => l.setVisible(false));
         if (typeof config.onClose === 'function') config.onClose();
-        if (archive) { archive = false; payloadCache = null; dataUrl = config.dataUrl || '/dashboard/data/' + region + '/briefing/briefing-latest.json'; activePassId = 'all'; }
+
       }
       var panelOpen = false;
       // open(false) = map-overlay mode: the edge layers are the product and the
@@ -753,6 +780,8 @@
       // the full text briefing as well.
       function open(showPanel) {
         clearInterval(timer);
+        map.un('precompose',edgeChart);
+        map.on('precompose',edgeChart);
         panelOpen = showPanel !== false;
         if (layerPanel) layerPanel.classList.add('fe-bl-visible');
         if (panelOpen) {
@@ -761,9 +790,10 @@
           drawDrawer();
         } else {
           ensureData().then(function () {
-            if (!alive) return;
+            if (!alive || !layerPanel.classList.contains('fe-bl-visible')) return;
             applyVisibility();
-          }).catch(function () {});
+            fitEdges();
+          }).catch(function (err) { layerPanel.querySelector('[data-note]').textContent='Edge map unavailable: '+err.message; });
         }
         if (!archive) {
           timer = setInterval(function () {
