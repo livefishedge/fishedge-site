@@ -341,3 +341,4 @@ body.edge-mode #map [aria-label$="SLA contour"],body.edge-mode #map [aria-label$
 
 #fe-briefing-layers .fe-bl-row {flex-wrap:wrap}
 #fe-briefing-layers .fe-bl-count {width:auto;white-space:normal;max-width:100%;font-size:11px}
+body.combined-mode.edge-mode #combined-readout {display:none!important}

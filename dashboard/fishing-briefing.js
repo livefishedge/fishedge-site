@@ -228,6 +228,7 @@
 
   // Fishing-only hover text (3 lines). Returns null for anything not fishing-relevant.
   function tooltipLines(kind, obj) {
+    if(kind==='eddy')return [obj.eddy_id+' · '+obj.polarity,obj.sst_f+' °F · '+obj.speed_kt+' kt','Tap for details'];
     if (!obj) return null;
     if (kind === 'front') {
       var sb = obj.score_breakdown || {};
@@ -276,7 +277,7 @@
       var cls = obj.pts > 0 ? 'fe-pts-pos' : 'fe-pts-zero';
       html += '<tr><td class="fe-bd-lbl">' + esc(lbl) + '</td>' +
         '<td class="' + cls + '">+' + obj.pts + '/' + obj.max + '</td>' +
-        '<td class="fe-bd-note">' + esc(obj.note) + '</td></tr>';
+        '<td class="fe-bd-note">' + esc((obj.note || '').replace(/SAR/g,'surface radar')) + '</td></tr>';
     }
     html += '</table>';
     if (f.play_tip) html += '<div class="fe-play-tip"><b>Play:</b> ' + esc(f.play_tip) + '</div>';
@@ -403,19 +404,17 @@
       l.set('briefingLayerKind',kind);map.addLayer(l);return l;
     }
     const bait=extra('bait',65,outlined('#ffd23f',3.6));
-    const eddy=extra('eddy',60,f=>{
-      const e=f.get('briefingEddy'), warm=/warm/i.test(e.polarity);
-      const styles=outlined(warm?'#ff86c1':'#8475ff',2.7,[9,6]);
-      styles.push(new ol.style.Style({geometry:new ol.geom.Point(ol.proj.transform(e.center,'EPSG:4326',map.getView().getProjection())),
-        text:new ol.style.Text({text:warm?'Warm eddy':'Cold eddy',font:'bold 12px sans-serif',fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#081a34',width:4})})}));
-      return styles;
+    const eddy=extra('eddy',66,f=>{
+      const e=f.get('briefingEddy');
+      return new ol.style.Style({
+        image:new ol.style.Circle({radius:6,fill:new ol.style.Fill({color:e.polarity==='Warm Eddy'?'#f87171':'#60a5fa'}),stroke:new ol.style.Stroke({color:'#102238',width:2})}),
+        text:new ol.style.Text({text:e.eddy_id+' · '+e.polarity,offsetY:-16,font:'bold 12px sans-serif',fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#081a34',width:4})})
+      });
     });
     function renderEddies(){
       eddy.getSource().clear();
       (payloadCache.eddies||[]).forEach(e=>{
-        if(!(e.radius_nm>0))return;
-        const ring=ol.geom.Polygon.circular(e.center,e.radius_nm*1852,128).getCoordinates()[0];
-        const geom=new ol.geom.LineString(ring).transform('EPSG:4326',map.getView().getProjection());
+        const geom=new ol.geom.Point(e.center).transform('EPSG:4326',map.getView().getProjection());
         eddy.getSource().addFeature(new ol.Feature({geometry:geom,briefingEddy:e}));
       });
     }
@@ -648,7 +647,7 @@
           '<span class="fe-bl-dot fe-bl-weed"></span><span class="fe-bl-name">Weedlines</span><span class="fe-bl-count" data-count="weed">0</span></label>' +
         '<div class="fe-bl-legend">' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#00f5ff"></span>Surface seam</div>' +
-          '<div style="color:#ffd23f">━ Possible bait seam</div><div>Dashed rim · <span style="color:#ff86c1">warm</span> / <span style="color:#b6aaff">cold</span> eddy (estimated)</div>' +
+          '<div style="color:#ffd23f">━ Possible bait seam</div><div>Eddy centers · <span style="color:#f87171">warm</span> / <span style="color:#60a5fa">cold</span></div>' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#ff462e"></span>Temperature break</div>' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#1ced91"></span>Chlorophyll color edge</div>' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#facc15"></span>Floating weedline</div>' +
@@ -898,10 +897,11 @@
       var tipHost = map.getTargetElement ? map.getTargetElement() : null;
       if (tipHost) { if (!tipHost.style.position) tipHost.style.position = 'relative'; tipHost.appendChild(tip); }
       map.on('pointermove', function (evt) {
-        if (!tipHost || evt.dragging) { tip.style.display = 'none'; return; }
+        if (!tipHost || evt.dragging || (drawer.style.display==='block' && !drawer.classList.contains('stowed'))) { tip.style.display = 'none'; return; }
         var found = null;
         map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
-          if (lyr === wlLayer) found = ['weed', ft.get('briefingWeedline')];
+          if (lyr === eddy) found=['eddy',ft.get('briefingEddy')];
+          else if (lyr === wlLayer) found = ['weed', ft.get('briefingWeedline')];
           else if (lyr === tbLayer) found = ['temp', ft.get('briefingTempBreak')];
           else if (lyr === layer || lyr === bait) found = ['front', ft.get('briefingFront')];
           else if (lyr === cbLayer) found = ['color', ft.get('briefingColorBreak')];
@@ -919,25 +919,27 @@
       map.on('singleclick',function(evt){
         if(!alive||banner.hidden)return;
         const ft=map.forEachFeatureAtPixel(evt.pixel,f=>f,{hitTolerance:10,layerFilter:l=>[layer,cbLayer,tbLayer,wlLayer,bait,eddy].includes(l)});
+        tip.style.display='none';
         if(!ft)return;
         const t=ft.get('briefingTempBreak'),c=ft.get('briefingColorBreak'),f=ft.get('briefingFront'),e=ft.get('briefingEddy'),w=ft.get('briefingWeedline');
         let title,rows;
         if(t){title='Temperature break';rows=[t.cold_f+' → '+t.warm_f+' °F','Peak change '+t.peak_break_f+' °F / 5 nm',t.len_nm+' nm long',payloadCache.data_freshness.sst?.timestamp_est];}
         if(c){title=c.color_label||'Color break';rows=[c.low_chl+' → '+c.high_chl+' mg/m³',c.ratio+'× chlorophyll change',c.len_nm+' nm long',payloadCache.data_freshness.chl_nowchl?.timestamp_est];}
-        if(f){title=f.title;rows=[f.score+'/100 · '+f.tier+' confidence',f.len_nm+' nm long',f.depth_ft!=null?f.depth_ft+' ft deep':'',f.pass_est];}
+        if(f){title=f.title;rows=[f.score+'/100 · '+f.tier+' confidence',f.len_nm+' nm long',f.depth_ft!=null?f.depth_ft+' ft deep':'',f.wind_kt!=null?'Wind '+f.wind_kt+' kt '+(f.wind_from||''):'',f.pass_est];}
         if(w){title=w.tier;rows=[w.len_nm+' nm long',w.scan_est,w.play_tip];}
-        if(e){title=e.polarity;rows=['Estimated radius '+e.radius_nm+' nm',e.rim_peak_kt+' kt peak rim current',e.sst_f+' °F at center',e.tip];}
+        if(e){title=e.eddy_id+' · '+e.polarity;rows=[e.sst_f!=null?'SST '+e.sst_f+' °F':'',e.speed_kt!=null?'Mean speed '+e.speed_kt+' kt':'',e.age_days!=null?'Age '+e.age_days+' days':'',e.tip];}
         if(!title)return;
         const key=t?'temp':c?'color':e?'eddy':w?'weed':isBait(f)?'bait':'sar';
         if(!archive && payloadCache.edge_times?.[key]){
           if(t||c)rows.pop();
           rows.push('Observed '+new Date(payloadCache.edge_times[key]).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET');
         }
-        const pt=ol.proj.toLonLat(evt.coordinate,map.getView().getProjection());
+        const pt=e?e.center:ol.proj.toLonLat(evt.coordinate,map.getView().getProjection());
         ++serial;panelOpen=false;stow(false);drawer.style.display='block';drawer.scrollTop=0;
         drawer.innerHTML='<div class="fe-head"><h3>'+esc(title)+'</h3><button class="fe-close" aria-label="Close">×</button></div>'+
           (archive?'<strong>Historical example · not live</strong>':'')+
           rows.filter(Boolean).map(v=>'<div style="margin-top:6px">'+esc(v)+'</div>').join('')+
+          (f?formatBreakdownHtml(f):'')+
           '<small>'+pt[1].toFixed(3)+'°N · '+Math.abs(pt[0]).toFixed(3)+'°W</small>'+
           '<button class="fe-scope" id="fe-back-brief">Full briefing</button>';
         drawer.querySelector('.fe-head').onclick=()=>stow(true);
