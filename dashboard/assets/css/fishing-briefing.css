@@ -335,3 +335,9 @@
 #combined-controls.open ~ #fe-edge-banner {display:none}
 body:has(#combined-controls.open) :is(#fe-edge-banner,#fe-briefing-drawer){visibility:hidden}
 @media(max-width:640px){#fe-briefing-drawer{width:calc(100vw - 20px);max-height:50dvh;border-radius:12px}}
+
+body.edge-mode #map [aria-label$="SLA contour"],body.edge-mode #map [aria-label$="ADT contour"]{display:none!important}
+#fe-back-brief {display:block;margin-top:10px}
+
+#fe-briefing-layers .fe-bl-row {flex-wrap:wrap}
+#fe-briefing-layers .fe-bl-count {width:auto;white-space:normal;max-width:100%;font-size:11px}

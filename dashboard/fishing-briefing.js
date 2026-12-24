@@ -390,6 +390,36 @@
     wlLayer.set('briefingLayerKind', 'weed');
     map.addLayer(wlLayer);
 
+    function outlined(color,width,dash) {
+      return ['#091c32',color].map((c,i)=>new ol.style.Style({stroke:new ol.style.Stroke({
+        color:c,width:width+(i?0:2.4),lineCap:'round',lineJoin:'round',lineDash:dash
+      })}));
+    }
+    tbLayer.setStyle(f=>outlined(f.get('briefingTempBreak').peak_break_f>=3?'#ff462e':'#ff9827',4));
+    cbLayer.setStyle(outlined('#1ced91',3.4));
+    const isBait=f=>/bait seam/i.test(f.title||'');
+    function extra(kind,z,style){
+      const l=new ol.layer.Vector({source:new ol.source.Vector(),zIndex:z,style});
+      l.set('briefingLayerKind',kind);map.addLayer(l);return l;
+    }
+    const bait=extra('bait',65,outlined('#ffd23f',3.6));
+    const eddy=extra('eddy',60,f=>{
+      const e=f.get('briefingEddy'), warm=/warm/i.test(e.polarity);
+      const styles=outlined(warm?'#ff86c1':'#8475ff',2.7,[9,6]);
+      styles.push(new ol.style.Style({geometry:new ol.geom.Point(ol.proj.transform(e.center,'EPSG:4326',map.getView().getProjection())),
+        text:new ol.style.Text({text:warm?'Warm eddy':'Cold eddy',font:'bold 12px sans-serif',fill:new ol.style.Fill({color:'#fff'}),stroke:new ol.style.Stroke({color:'#081a34',width:4})})}));
+      return styles;
+    });
+    function renderEddies(){
+      eddy.getSource().clear();
+      (payloadCache.eddies||[]).forEach(e=>{
+        if(!(e.radius_nm>0))return;
+        const ring=ol.geom.Polygon.circular(e.center,e.radius_nm*1852,128).getCoordinates()[0];
+        const geom=new ol.geom.LineString(ring).transform('EPSG:4326',map.getView().getProjection());
+        eddy.getSource().addFeature(new ol.Feature({geometry:geom,briefingEddy:e}));
+      });
+    }
+
     function renderColorBreaks() {
       cbSource.clear();
       cbLayer.setVisible(showColorBreaks);
@@ -428,7 +458,7 @@
 
     function renderFronts(passId) {
       activePassId = passId || 'all';
-      source.clear();
+      source.clear(); bait.getSource().clear();
       layer.setVisible(showFronts);
       if (!payloadCache || !Array.isArray(payloadCache.fronts)) return;
       payloadCache.fronts.forEach(function (f) {
@@ -436,7 +466,7 @@
         var geom = new ol.geom.LineString(f.coords).transform('EPSG:4326', map.getView().getProjection());
         var feat = new ol.Feature({ geometry: geom });
         feat.set('briefingFront', f);
-        source.addFeature(feat);
+        (isBait(f)?bait.getSource():source).addFeature(feat);
       });
     }
 
@@ -472,19 +502,30 @@
           var el = layerPanel.querySelector('[data-count="' + key + '"]');
           if (el) el.textContent = value;
         };
-        setText('sar', c.sar);
+        setText('sar', source.getFeatures().length);
+        for(const [kind,l] of [['bait',bait],['eddy',eddy]]){
+          const n=l.getSource().getFeatures().length;
+          setText(kind,n);
+          const box=layerPanel.querySelector('[data-layer="'+kind+'"]');
+          box.disabled=!n;box.checked=n>0 && box.dataset.userOff!=='yes';l.setVisible(box.checked);
+        }
         setText('temp', c.temp);
         setText('color', c.color);
         setText('weed', c.weed);
         var note = layerPanel.querySelector('[data-note]');
         if (note) {
           var bits = [];
-          if (c.generated) bits.push('Generated ' + c.generated);
-          if (!c.sarAvailable) bits.push('Surface seam imagery unavailable');
+          if (archive) bits.push('Historical example · not current');
+          else bits.push('Newest available per layer · 7-day limit');
+          Object.entries(payloadCache.edge_times||{}).forEach(([kind,ts])=>{
+            const el=layerPanel.querySelector('[data-count="'+kind+'"]');
+            if(el&&Number(el.textContent)>0)el.textContent+=' · '+new Date(ts).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
+          });
+          if (!c.sarAvailable) bits.push('No surface or bait seam feed'); if(!payloadCache.eddies.length) bits.push('No regional eddy data');
           // A layer with no edges because its source barely covered the water
           // is a different fact from a layer with no edges because there were
           // none. Say which one it is.
-          if (c.temp === 0 && c.sstCoveragePct != null && c.sstCoveragePct < 25) {
+          if (!archive && c.temp === 0 && c.sstCoveragePct != null && c.sstCoveragePct < 25) {
             bits.push('SST grid only ' + Math.round(c.sstCoveragePct) + '% covered \u2014 no temp edges this cycle');
           } else if (c.color === 0 && c.chlAvailable) {
             bits.push('No color edges found in the clear-sky part of the last hour');
@@ -516,9 +557,21 @@
         if (!alive || json.schema_version !== '1.3.0' || json.region !== region ||
             !Array.isArray(json.fronts) || !Number.isFinite(Date.parse(json.generated_utc))) throw Error('Invalid regional briefing');
         if (!layerPanel.classList.contains('fe-bl-visible')) throw Error('Closed');
+        if(!archive){
+          const recent=ts=>{const age=Date.now()-Date.parse(ts);return age>=0&&age<=604800000;};
+          const times=json.edge_times||{}, imgs=json.source_images||{};
+          for(const [k,field] of Object.entries({temp:'temp_breaks',color:'color_breaks',weed:'weedlines',eddy:'eddies'})){
+            if(!recent(times[k]||imgs[k]?.timestamp))json[field]=[];
+            if(imgs[k]&&!recent(imgs[k].timestamp))delete imgs[k];
+          }
+          json.fronts=json.fronts.filter(f=>recent(times[isBait(f)?'bait':'sar']));
+        }
         json.bbox=config.bounds || json.bbox;
         ['fronts','color_breaks','temp_breaks','weedlines'].forEach(k=>json[k]=filterByBbox(json[k],json.bbox));
+        const [w,s,e,n]=json.bbox;
+        json.eddies=(json.eddies||[]).filter(d=>d.center&&d.center[0]>=w&&d.center[0]<=e&&d.center[1]>=s&&d.center[1]<=n);
         payloadCache = json;
+        renderEddies();
         controlsSync(json);
         fetchedAtMs = Date.now();
         renderColorBreaks();
@@ -531,6 +584,7 @@
     }
 
     function applyVisibility() {
+      for(const l of [bait,eddy]) l.setVisible(layerPanel.querySelector('[data-layer="'+l.get('briefingLayerKind')+'"]').checked);
       layer.setVisible(showFronts);
       cbLayer.setVisible(showColorBreaks);
       tbLayer.setVisible(showTempBreaks);
@@ -580,10 +634,11 @@
       layerPanel.id = 'fe-briefing-layers';
       layerPanel.setAttribute('aria-label', 'Briefing layers');
       layerPanel.innerHTML =
-        '<div class="fe-bl-title">' + (archive ? '<strong style="color:#ffca65">DEMO · DEC 2026 · NOT LIVE</strong>' : 'BRIEFING · LATEST') + '</div>' +
+        '<div class="fe-bl-title">' + (archive ? '<strong style="color:#ffca65">DEMO · DEC 2026 · NOT LIVE</strong>' : 'LATEST EDGES · PAST 7 DAYS') + '</div>' +
         (region === 'usec_md' ? '<a class="fe-bl-text-btn" href="?region=usec_md&amp;var=combined&amp;edges=' + (archive ? 'latest">View latest observations' : 'example">Explore example edge map') + '</a>' : '') +
         '<button class="fe-bl-text-btn" data-fit>Reset regional view</button>' +
-        '<label class="fe-bl-row"><input type="checkbox" data-layer="sar" checked><span class="fe-bl-box"></span>' +
+        ['bait','eddy'].map((k,i)=>'<label class="fe-bl-row"><input type="checkbox" data-layer="'+k+'" checked><span class="fe-bl-box"></span><span class="fe-bl-dot" style="background:'+(i?'#a695ff':'#ffd23f')+'"></span><span class="fe-bl-name">'+(i?'Eddies':'Possible Bait Seams')+'</span><span class="fe-bl-count" data-count="'+k+'">0</span></label>').join('') +
+        '<label class="fe-bl-row"><input type="checkbox" data-layer="sar"  checked><span class="fe-bl-box"></span>' +
           '<span class="fe-bl-dot fe-bl-sar"></span><span class="fe-bl-name">Surface Seams</span><span class="fe-bl-count" data-count="sar">0</span></label>' +
         '<label class="fe-bl-row"><input type="checkbox" data-layer="temp" checked><span class="fe-bl-box"></span>' +
           '<span class="fe-bl-dot fe-bl-temp"></span><span class="fe-bl-name">Temperature Breaks</span><span class="fe-bl-count" data-count="temp">0</span></label>' +
@@ -593,9 +648,9 @@
           '<span class="fe-bl-dot fe-bl-weed"></span><span class="fe-bl-name">Weedlines</span><span class="fe-bl-count" data-count="weed">0</span></label>' +
         '<div class="fe-bl-legend">' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#00f5ff"></span>Surface seam</div>' +
-          '<div><span class="fe-bl-swatch" style="border-top-color:#ef4444"></span>Temp break (live)</div>' +
-          '<div><span class="fe-bl-swatch" style="border-top-color:#fb7185"></span>Temp break (basin SST)</div>' +
-          '<div><span class="fe-bl-swatch" style="border-top-color:#10b981"></span>Chlorophyll color edge</div>' +
+          '<div style="color:#ffd23f">━ Possible bait seam</div><div>Dashed rim · <span style="color:#ff86c1">warm</span> / <span style="color:#b6aaff">cold</span> eddy (estimated)</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#ff462e"></span>Temperature break</div>' +
+          '<div><span class="fe-bl-swatch" style="border-top-color:#1ced91"></span>Chlorophyll color edge</div>' +
           '<div><span class="fe-bl-swatch" style="border-top-color:#facc15"></span>Floating weedline</div>' +
         '</div>' +
         '<div class="fe-bl-note" data-note=""></div>' +
@@ -603,7 +658,7 @@
       document.getElementById('combined-layers-section').after(layerPanel);
       var bounds = config.bounds || (region==='usec_md'?[-76.5,35.5,-71.5,40.5]:[-81,31,-73,36]);
       var chartExtent=ol.proj.transformExtent(bounds,'EPSG:4326',map.getView().getProjection());
-      [layer,tbLayer,cbLayer,wlLayer].forEach(l=>l.setExtent(chartExtent));
+      [layer,tbLayer,cbLayer,wlLayer,bait,eddy].forEach(l=>l.setExtent(chartExtent));
       function fitEdges(){
         map.getView().fit(chartExtent,{size:map.getSize(),duration:0});
       }
@@ -645,6 +700,7 @@
       };
       layerPanel.querySelectorAll('input[data-layer]').forEach(function (box) {
         box.addEventListener('change', function () {
+          box.dataset.userOff=box.checked?'no':'yes';
           setLayerVisible(box.getAttribute('data-layer'), box.checked);
         });
       });
@@ -776,7 +832,7 @@
         });
       }
 
-      const layers = [layer, cbLayer, tbLayer, wlLayer,...Object.values(imagery).map(v=>v.raster)];
+      const layers = [bait,eddy,layer, cbLayer, tbLayer, wlLayer,...Object.values(imagery).map(v=>v.raster)];
       // Suppress dashboard rasters and contours for this frame only, including
       // layers added asynchronously. Leave the base chart and user settings intact.
       function edgeChart(evt) {
@@ -787,7 +843,7 @@
       function close() {
         map.un('precompose',edgeChart);
         map.render();
-        ++serial; clearInterval(timer); banner.hidden=true; panelOpen=false;
+        ++serial; clearInterval(timer); banner.hidden=true; document.body.classList.remove('edge-mode');panelOpen=false;
         drawer.style.display = tip.style.display = 'none';
         if (layerPanel) layerPanel.classList.remove('fe-bl-visible');
         layers.forEach(l => l.setVisible(false));
@@ -802,7 +858,7 @@
         clearInterval(timer);
         map.un('precompose',edgeChart);
         map.on('precompose',edgeChart);
-        banner.hidden=false;
+        document.body.classList.add('edge-mode');banner.hidden=false;
         panelOpen = showPanel !== false;
         stow(!panelOpen);
         if(payloadCache) controlsSync(payloadCache);
@@ -847,7 +903,7 @@
         map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
           if (lyr === wlLayer) found = ['weed', ft.get('briefingWeedline')];
           else if (lyr === tbLayer) found = ['temp', ft.get('briefingTempBreak')];
-          else if (lyr === layer) found = ['front', ft.get('briefingFront')];
+          else if (lyr === layer || lyr === bait) found = ['front', ft.get('briefingFront')];
           else if (lyr === cbLayer) found = ['color', ft.get('briefingColorBreak')];
           return found;
         }, HIT_OPTS);
@@ -860,89 +916,39 @@
         tipHost.style.cursor = 'pointer';
       });
 
-      // Map singleclick breakdown card (top-down: Weedlines -> Temp Breaks -> Surface Seams -> Color Breaks)
-      map.on('singleclick', function (evt) {
-        var hitWl = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
-          return lyr === wlLayer ? ft.get('briefingWeedline') : null;
-        }, HIT_OPTS);
-        if (hitWl) {
-          stow(false); drawer.style.display = 'block';
-          var coverTxt = hitWl.mean_fc >= 0.15 ? 'Dense weed mat' : (hitWl.mean_fc >= 0.05 ? 'Moderate weed line' : 'Scattered weed');
-          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
-            '<div style="display:flex;justify-content:space-between;align-items:center">' +
-              '<b style="font-size:14px;color:#facc15">' + esc(hitWl.tier) + ' (' + hitWl.len_nm + ' nm)</b>' +
-              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
-            '</div>' +
-            '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' +
-              coverTxt + ' · ' + esc(hitWl.scan_est) +
-              (hitWl.sar_matched ? ' · Matched to surface seam' : '') +
-              (hitWl.near_eddy ? ' · near ' + esc(hitWl.near_eddy) : '') +
-            '</div>' +
-            '<div class="fe-play-tip"><b>Play:</b> ' + esc(hitWl.play_tip) + '</div>';
-          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
-          return;
+      map.on('singleclick',function(evt){
+        if(!alive||banner.hidden)return;
+        const ft=map.forEachFeatureAtPixel(evt.pixel,f=>f,{hitTolerance:10,layerFilter:l=>[layer,cbLayer,tbLayer,wlLayer,bait,eddy].includes(l)});
+        if(!ft)return;
+        const t=ft.get('briefingTempBreak'),c=ft.get('briefingColorBreak'),f=ft.get('briefingFront'),e=ft.get('briefingEddy'),w=ft.get('briefingWeedline');
+        let title,rows;
+        if(t){title='Temperature break';rows=[t.cold_f+' → '+t.warm_f+' °F','Peak change '+t.peak_break_f+' °F / 5 nm',t.len_nm+' nm long',payloadCache.data_freshness.sst?.timestamp_est];}
+        if(c){title=c.color_label||'Color break';rows=[c.low_chl+' → '+c.high_chl+' mg/m³',c.ratio+'× chlorophyll change',c.len_nm+' nm long',payloadCache.data_freshness.chl_nowchl?.timestamp_est];}
+        if(f){title=f.title;rows=[f.score+'/100 · '+f.tier+' confidence',f.len_nm+' nm long',f.depth_ft!=null?f.depth_ft+' ft deep':'',f.pass_est];}
+        if(w){title=w.tier;rows=[w.len_nm+' nm long',w.scan_est,w.play_tip];}
+        if(e){title=e.polarity;rows=['Estimated radius '+e.radius_nm+' nm',e.rim_peak_kt+' kt peak rim current',e.sst_f+' °F at center',e.tip];}
+        if(!title)return;
+        const key=t?'temp':c?'color':e?'eddy':w?'weed':isBait(f)?'bait':'sar';
+        if(!archive && payloadCache.edge_times?.[key]){
+          if(t||c)rows.pop();
+          rows.push('Observed '+new Date(payloadCache.edge_times[key]).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET');
         }
-        var hitTb = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
-          return lyr === tbLayer ? ft.get('briefingTempBreak') : null;
-        }, HIT_OPTS);
-        if (hitTb) {
-          stow(false); drawer.style.display = 'block';
-          var tbTitle = hitTb.source_kind === 'live_nowsst' ? 'Live Temp Break' : 'Basin SST Break';
-          var ageTxt = hitTb.source_kind === 'live_nowsst'
-            ? (hitTb.age_h != null ? (hitTb.age_h < 1 ? Math.round(hitTb.age_h * 60) + ' min old' : hitTb.age_h.toFixed(1) + ' h old') : 'Live SST')
-            : 'Outside 5-min SST coverage (basin SST)';
-          var rngTxt = (hitTb.cold_f != null && hitTb.warm_f != null) ? (Math.round(hitTb.cold_f) + '°F → ' + Math.round(hitTb.warm_f) + '°F · ') : '';
-          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
-            '<div style="display:flex;justify-content:space-between;align-items:center">' +
-              '<b style="font-size:14px;color:#fca5a5">' + esc(tbTitle) + ' · ' + hitTb.peak_break_f.toFixed(1) + '°F / 5 nm</b>' +
-              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
-            '</div>' +
-            '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' +
-              esc(rngTxt) + hitTb.len_nm + ' nm · ' + esc(ageTxt) +
-            '</div>' +
-            '<div class="fe-play-tip"><b>Play:</b> Work the warm side of the temp wall where current stacks bait; confirm exact break on boat gauge.</div>';
-          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
-          return;
-        }
-        var hit = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
-          return lyr === layer ? ft.get('briefingFront') : null;
-        }, HIT_OPTS);
-        if (hit) {
-          stow(false); drawer.style.display = 'block';
-          drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
-            '<div style="display:flex;justify-content:space-between;align-items:center">' +
-              '<b style="font-size:14px">' + esc(hit.title) + ' — ' + hit.score + '/100 (' + esc(hit.tier) + ')</b>' +
-              '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
-            '</div>' +
-            '<div style="color:#94a3b8;font-size:12px;margin:4px 0">' +
-              hit.len_nm + ' nm · ' + hit.depth_ft.toLocaleString() + ' ft · Wind ' + hit.wind_kt + ' kt ' + esc(hit.wind_from) + ' · ' + esc(hit.pass_est) +
-            '</div>' +
-            formatBreakdownHtml(hit);
-          drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
-          return;
-        }
-        var hitCb = map.forEachFeatureAtPixel(evt.pixel, function (ft, lyr) {
-          return lyr === cbLayer ? ft.get('briefingColorBreak') : null;
-        }, HIT_OPTS);
-        if (!hitCb) return;
-        stow(false); drawer.style.display = 'block';
-        var jumpTxt = (hitCb.low_chl != null && hitCb.high_chl != null)
-          ? (hitCb.low_chl.toFixed(2) + ' → ' + hitCb.high_chl.toFixed(2) + ' mg/m³ (' + (hitCb.ratio != null ? hitCb.ratio.toFixed(1) + '× jump' : 'sharp edge') + ')')
-          : 'Sharp color transition';
-        drawer.innerHTML = (archive ? '<div style="position:sticky;top:0;background:#713f12;color:#fff;padding:8px">Historical example · Dec 8–15, 2026 · Not current conditions</div>' : '') +
-          '<div style="display:flex;justify-content:space-between;align-items:center">' +
-            '<b style="font-size:14px;color:#6ee7b7">' + esc(hitCb.color_label) + ' (' + hitCb.len_nm + ' nm)</b>' +
-            '<button type="button" id="fe-back-brief" style="background:none;border:none;color:#38bdf8;cursor:pointer">Back to Briefing</button>' +
-          '</div>' +
-          '<div style="color:#94a3b8;font-size:12px;margin:6px 0">' + esc(jumpTxt) + '</div>' +
-          '<div class="fe-play-tip"><b>Play:</b> Troll or drift along the cleaner water side where predators ambush bait pushed off the dirty edge.</div>';
-        drawer.querySelector('#fe-back-brief').onclick = drawDrawer;
+        const pt=ol.proj.toLonLat(evt.coordinate,map.getView().getProjection());
+        ++serial;panelOpen=false;stow(false);drawer.style.display='block';drawer.scrollTop=0;
+        drawer.innerHTML='<div class="fe-head"><h3>'+esc(title)+'</h3><button class="fe-close" aria-label="Close">×</button></div>'+
+          (archive?'<strong>Historical example · not live</strong>':'')+
+          rows.filter(Boolean).map(v=>'<div style="margin-top:6px">'+esc(v)+'</div>').join('')+
+          '<small>'+pt[1].toFixed(3)+'°N · '+Math.abs(pt[0]).toFixed(3)+'°W</small>'+
+          '<button class="fe-scope" id="fe-back-brief">Full briefing</button>';
+        drawer.querySelector('.fe-head').onclick=()=>stow(true);
+        drawer.querySelector('#fe-back-brief').onclick=()=>open(true);
       });
     }
 
     if (typeof document !== 'undefined') mountUi();
     // Layer control surface for the product panel: one switch per edge type.
     function setLayerVisible(kind, visible) {
+      if(kind==='bait'||kind==='eddy'){(kind==='bait'?bait:eddy).setVisible(visible);return true;}
       if (kind === 'sar') showFronts = !!visible;
       else if (kind === 'temp') showTempBreaks = !!visible;
       else if (kind === 'color') showColorBreaks = !!visible;
