@@ -1,6 +1,6 @@
 {
   "region": "usec_south",
-  "last_updated": "2026-12-25T17:03:18.043151Z",
+  "last_updated": "2026-12-25T18:10:40.947489Z",
   "vars": [
     "chl",
     "sst",
@@ -2568,6 +2568,26 @@
         "label": "2026-12-25 14:00 UTC",
         "time_iso": "2026-12-25T14:00:00Z",
         "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_14_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_15_g19",
+        "label": "2026-12-25 15:00 UTC",
+        "time_iso": "2026-12-25T15:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_15_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_16_g19",
+        "label": "2026-12-25 16:00 UTC",
+        "time_iso": "2026-12-25T16:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_16_g19.json",
         "grid_file": "goes_sst_1000_grid.json",
         "product_level": null,
         "stitched": false
@@ -5294,6 +5314,26 @@
         "label": "2026-12-25 14:00 UTC",
         "time_iso": "2026-12-25T14:00:00Z",
         "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_14_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_15_g19",
+        "label": "2026-12-25 15:00 UTC",
+        "time_iso": "2026-12-25T15:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_15_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_16_g19",
+        "label": "2026-12-25 16:00 UTC",
+        "time_iso": "2026-12-25T16:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_16_g19.json",
         "grid_file": "frame_bbox",
         "product_level": null,
         "stitched": false
