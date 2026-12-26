@@ -1,6 +1,6 @@
 {
   "region": "usec_south",
-  "last_updated": "2026-12-26T00:33:52.481345Z",
+  "last_updated": "2026-12-26T01:33:28.003402Z",
   "vars": [
     "chl",
     "sst",
@@ -2628,6 +2628,46 @@
         "label": "2026-12-25 18:00 UTC",
         "time_iso": "2026-12-25T18:00:00Z",
         "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_18_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_19_g19",
+        "label": "2026-12-25 19:00 UTC",
+        "time_iso": "2026-12-25T19:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_19_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_20_g19",
+        "label": "2026-12-25 20:00 UTC",
+        "time_iso": "2026-12-25T20:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_20_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_21_g19",
+        "label": "2026-12-25 21:00 UTC",
+        "time_iso": "2026-12-25T21:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_21_g19.json",
+        "grid_file": "goes_sst_1000_grid.json",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst",
+        "id": "sst_usec_south_2026359_20261225_22_g19",
+        "label": "2026-12-25 22:00 UTC",
+        "time_iso": "2026-12-25T22:00:00Z",
+        "json_path": "data/usec_south/sst/sst_usec_south_2026359_20261225_22_g19.json",
         "grid_file": "goes_sst_1000_grid.json",
         "product_level": null,
         "stitched": false
@@ -5374,6 +5414,46 @@
         "label": "2026-12-25 18:00 UTC",
         "time_iso": "2026-12-25T18:00:00Z",
         "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_18_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_19_g19",
+        "label": "2026-12-25 19:00 UTC",
+        "time_iso": "2026-12-25T19:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_19_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_20_g19",
+        "label": "2026-12-25 20:00 UTC",
+        "time_iso": "2026-12-25T20:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_20_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_21_g19",
+        "label": "2026-12-25 21:00 UTC",
+        "time_iso": "2026-12-25T21:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_21_g19.json",
+        "grid_file": "frame_bbox",
+        "product_level": null,
+        "stitched": false
+      },
+      {
+        "var": "sst_front",
+        "id": "sstfront_usec_south_2026359_20261225_22_g19",
+        "label": "2026-12-25 22:00 UTC",
+        "time_iso": "2026-12-25T22:00:00Z",
+        "json_path": "data/usec_south/sst_front/sstfront_usec_south_2026359_20261225_22_g19.json",
         "grid_file": "frame_bbox",
         "product_level": null,
         "stitched": false
